@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+@theme {
+  --color-void: #080B0A;
+  --color-charcoal: #151A17;
+  --color-electric: #A3FF12;
+  --color-secgreen: #72D92A;
+  --color-muted: #9CA3AF;
+
+  --font-display: "Space Grotesk", sans-serif;
+  --font-sans: "Inter", sans-serif;
+}
+
+:root {
+  --bg-void: #080B0A;
+  --bg-charcoal: #151A17;
+  --accent-electric: #A3FF12;
+  --accent-secondary: #72D92A;
+  --text-white: #FFFFFF;
+  --text-muted: #9CA3AF;
+}
+
+@layer base {
+  body {
+    background-color: #080B0A;
+    color: #FFFFFF;
+    font-family: "Inter", sans-serif;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: "Space Grotesk", sans-serif;
+  }
+}
+
+/* Custom Dark Scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #080B0A;
+}
+::-webkit-scrollbar-thumb {
+  background: #232B26;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #72D92A;
+}
+
+/* Print-friendly styles for Invoices, Proposals, and Contracts */
+@media print {
+  body {
+    background: #FFFFFF !important;
+    color: #111827 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-surface {
+    background: #FFFFFF !important;
+    color: #111827 !important;
+    border-color: #D1D5DB !important;
+    box-shadow: none !important;
+  }
+  .print-surface * {
+    color: #111827 !important;
+  }
+}
