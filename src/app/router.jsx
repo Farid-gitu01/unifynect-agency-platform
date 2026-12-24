@@ -1,49 +1,142 @@
-import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
+import { createBrowserRouter, Navigate, useLocation } from 'react-router-dom';
+import { useAgency } from '../context/AgencyContext.jsx';
 import { AdminLayout } from '../layouts/AdminLayout.jsx';
 import { ClientLayout } from '../layouts/ClientLayout.jsx';
-import { DashboardPage } from '../pages/dashboard/DashboardPage.jsx';
-import { ClientsPage } from '../pages/clients/ClientsPage.jsx';
-import { LeadsPage } from '../pages/leads/LeadsPage.jsx';
-import { ProjectsPage } from '../pages/projects/ProjectsPage.jsx';
-import { TasksPage } from '../pages/tasks/TasksPage.jsx';
-import { ClientPortalPage } from '../pages/client-portal/ClientPortalPage.jsx';
-import { ProposalsPage } from '../pages/proposals/ProposalsPage.jsx';
-import { ContractsPage } from '../pages/contracts/ContractsPage.jsx';
-import { InvoicesPage } from '../pages/invoices/InvoicesPage.jsx';
-import { PaymentsPage } from '../pages/payments/PaymentsPage.jsx';
-import { FilesPage } from '../pages/files/FilesPage.jsx';
-import { CommunicationPage } from '../pages/communication/CommunicationPage.jsx';
-import { CalendarPage } from '../pages/calendar/CalendarPage.jsx';
-import { ExpensesPage } from '../pages/expenses/ExpensesPage.jsx';
-import { PortfolioPage } from '../pages/portfolio/PortfolioPage.jsx';
-import { SettingsPage } from '../pages/settings/SettingsPage.jsx';
+
+const LoginPage = lazy(() =>
+  import('../pages/auth/LoginPage.jsx').then((m) => ({ default: m.LoginPage }))
+);
+const DashboardPage = lazy(() =>
+  import('../pages/dashboard/DashboardPage.jsx').then((m) => ({ default: m.DashboardPage }))
+);
+const ClientsPage = lazy(() =>
+  import('../pages/clients/ClientsPage.jsx').then((m) => ({ default: m.ClientsPage }))
+);
+const LeadsPage = lazy(() =>
+  import('../pages/leads/LeadsPage.jsx').then((m) => ({ default: m.LeadsPage }))
+);
+const ProjectsPage = lazy(() =>
+  import('../pages/projects/ProjectsPage.jsx').then((m) => ({ default: m.ProjectsPage }))
+);
+const TasksPage = lazy(() =>
+  import('../pages/tasks/TasksPage.jsx').then((m) => ({ default: m.TasksPage }))
+);
+const ClientPortalPage = lazy(() =>
+  import('../pages/client-portal/ClientPortalPage.jsx').then((m) => ({
+    default: m.ClientPortalPage,
+  }))
+);
+const ProposalsPage = lazy(() =>
+  import('../pages/proposals/ProposalsPage.jsx').then((m) => ({ default: m.ProposalsPage }))
+);
+const ContractsPage = lazy(() =>
+  import('../pages/contracts/ContractsPage.jsx').then((m) => ({ default: m.ContractsPage }))
+);
+const InvoicesPage = lazy(() =>
+  import('../pages/invoices/InvoicesPage.jsx').then((m) => ({ default: m.InvoicesPage }))
+);
+const PaymentsPage = lazy(() =>
+  import('../pages/payments/PaymentsPage.jsx').then((m) => ({ default: m.PaymentsPage }))
+);
+const FilesPage = lazy(() =>
+  import('../pages/files/FilesPage.jsx').then((m) => ({ default: m.FilesPage }))
+);
+const CommunicationPage = lazy(() =>
+  import('../pages/communication/CommunicationPage.jsx').then((m) => ({
+    default: m.CommunicationPage,
+  }))
+);
+const CalendarPage = lazy(() =>
+  import('../pages/calendar/CalendarPage.jsx').then((m) => ({ default: m.CalendarPage }))
+);
+const ExpensesPage = lazy(() =>
+  import('../pages/expenses/ExpensesPage.jsx').then((m) => ({ default: m.ExpensesPage }))
+);
+const PortfolioPage = lazy(() =>
+  import('../pages/portfolio/PortfolioPage.jsx').then((m) => ({ default: m.PortfolioPage }))
+);
+const SettingsPage = lazy(() =>
+  import('../pages/settings/SettingsPage.jsx').then((m) => ({ default: m.SettingsPage }))
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="min-h-[40vh] flex items-center justify-center text-xs font-mono text-[#9CA3AF]">
+      Loading module...
+    </div>
+  );
+}
+
+function withSuspense(element) {
+  return <Suspense fallback={<RouteLoadingFallback />}>{element}</Suspense>;
+}
+
+function AuthLoadingScreen() {
+  return (
+    <div className="min-h-screen bg-[#080B0A] text-[#9CA3AF] flex items-center justify-center text-sm font-mono">
+      Verifying Unifynect session...
+    </div>
+  );
+}
+
+function RequireAuth({ children, allowClient = false }) {
+  const { user, authChecked } = useAgency();
+  const location = useLocation();
+
+  if (!authChecked) {
+    return <AuthLoadingScreen />;
+  }
+
+  if (!user) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
+
+  if (!allowClient && user.role === 'Client') {
+    return <Navigate to="/client-portal" replace />;
+  }
+
+  return children;
+}
 
 export const router = createBrowserRouter([
   {
+    path: '/login',
+    element: withSuspense(<LoginPage />),
+  },
+  {
     path: '/',
-    element: <AdminLayout />,
+    element: (
+      <RequireAuth>
+        <AdminLayout />
+      </RequireAuth>
+    ),
     children: [
-      { index: true, element: <DashboardPage /> },
-      { path: 'clients', element: <ClientsPage /> },
-      { path: 'leads', element: <LeadsPage /> },
-      { path: 'projects', element: <ProjectsPage /> },
-      { path: 'tasks', element: <TasksPage /> },
-      { path: 'proposals', element: <ProposalsPage /> },
-      { path: 'contracts', element: <ContractsPage /> },
-      { path: 'invoices', element: <InvoicesPage /> },
-      { path: 'payments', element: <PaymentsPage /> },
-      { path: 'files', element: <FilesPage /> },
-      { path: 'communication', element: <CommunicationPage /> },
-      { path: 'calendar', element: <CalendarPage /> },
-      { path: 'expenses', element: <ExpensesPage /> },
-      { path: 'portfolio', element: <PortfolioPage /> },
-      { path: 'settings', element: <SettingsPage /> },
+      { index: true, element: withSuspense(<DashboardPage />) },
+      { path: 'clients', element: withSuspense(<ClientsPage />) },
+      { path: 'leads', element: withSuspense(<LeadsPage />) },
+      { path: 'projects', element: withSuspense(<ProjectsPage />) },
+      { path: 'tasks', element: withSuspense(<TasksPage />) },
+      { path: 'proposals', element: withSuspense(<ProposalsPage />) },
+      { path: 'contracts', element: withSuspense(<ContractsPage />) },
+      { path: 'invoices', element: withSuspense(<InvoicesPage />) },
+      { path: 'payments', element: withSuspense(<PaymentsPage />) },
+      { path: 'files', element: withSuspense(<FilesPage />) },
+      { path: 'communication', element: withSuspense(<CommunicationPage />) },
+      { path: 'calendar', element: withSuspense(<CalendarPage />) },
+      { path: 'expenses', element: withSuspense(<ExpensesPage />) },
+      { path: 'portfolio', element: withSuspense(<PortfolioPage />) },
+      { path: 'settings', element: withSuspense(<SettingsPage />) },
     ],
   },
   {
     path: '/client-portal',
-    element: <ClientLayout />,
-    children: [{ index: true, element: <ClientPortalPage /> }],
+    element: (
+      <RequireAuth allowClient>
+        <ClientLayout />
+      </RequireAuth>
+    ),
+    children: [{ index: true, element: withSuspense(<ClientPortalPage />) }],
   },
   {
     path: '*',

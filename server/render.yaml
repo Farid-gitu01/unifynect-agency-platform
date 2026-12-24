@@ -1,0 +1,52 @@
+services:
+  - type: web
+    name: unifynect-api
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/v1/health/ready
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: API_PREFIX
+        value: /api/v1
+      - key: LOG_FORMAT
+        value: combined
+      - key: TRUST_PROXY
+        value: "true"
+      - key: COOKIE_NAME
+        value: unifynect_token
+      - key: CSRF_COOKIE_NAME
+        value: unifynect_csrf
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAME_SITE
+        value: none
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: MONGODB_TRANSACTIONS
+        value: "false"
+      - key: JOBS_ENABLED
+        value: "true"
+      - key: JOB_INTERVAL_MS
+        value: "21600000"
+      - key: JOB_INITIAL_DELAY_MS
+        value: "15000"
+      - key: CLOUDINARY_FOLDER
+        value: unifynect-assets
+      # --- Secrets & Deployment-Specific Values (Set in Render Dashboard Only) ---
+      - key: CORS_ORIGIN
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Pencil, Plus, RotateCcw, Shield, Trash2, UserCog } from 'lucide-react';
+import { Pencil, Plus, Shield, Trash2, UserCog } from 'lucide-react';
 import { settingsService } from '../../services/settings.service.js';
+import { clientsService } from '../../services/clients.service.js';
 import { DEMO_ROLES, ROLE_PERMISSIONS } from '../../constants/index.js';
 import { useAgency } from '../../context/AgencyContext.jsx';
 import { isValidEmail, validateRequiredFields } from '../../utils/validation.js';
@@ -12,18 +13,11 @@ import { FormField, INPUT_CLASS } from '../../components/forms/FormField.jsx';
 import { UnifynectLogo } from '../../components/ui/UnifynectLogo.jsx';
 
 export function SettingsPage() {
-  const {
-    settings,
-    users,
-    activeRole,
-    setActiveRole,
-    activeUser,
-    bumpDataVersion,
-    resetAllDemoData,
-    notify,
-  } = useAgency();
+  const { settings, users, activeRole, activeUser, refreshUser, bumpDataVersion, notify } =
+    useAgency();
 
   const [tab, setTab] = useState('general');
+  const [clients, setClients] = useState([]);
   const [agencyForm, setAgencyForm] = useState({
     agencyName: 'UNIFYNECT',
     tagline: 'Connecting Ideas. Building Digital Experiences.',
@@ -38,7 +32,6 @@ export function SettingsPage() {
 
   const [profileForm, setProfileForm] = useState({
     name: '',
-    email: '',
     designation: '',
   });
 
@@ -47,12 +40,14 @@ export function SettingsPage() {
   const [userForm, setUserForm] = useState({
     name: '',
     email: '',
-    role: 'Developer',
+    password: '',
+    role: 'Staff',
     designation: '',
+    clientId: '',
+    status: 'Active',
   });
   const [userErrors, setUserErrors] = useState({});
   const [deleteUserTarget, setDeleteUserTarget] = useState(null);
-  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   useEffect(() => {
     if (settings) setAgencyForm(settings);
@@ -62,33 +57,53 @@ export function SettingsPage() {
     if (activeUser) {
       setProfileForm({
         name: activeUser.name || '',
-        email: activeUser.email || '',
         designation: activeUser.designation || '',
       });
     }
   }, [activeUser]);
 
+  useEffect(() => {
+    if (activeRole === 'Admin') {
+      clientsService.list().then(setClients).catch(() => {});
+    }
+  }, [activeRole]);
+
   const handleSaveGeneral = async (e) => {
     e.preventDefault();
-    await settingsService.updateSettings({
-      ...agencyForm,
-      defaultTaxRate: Number(agencyForm.defaultTaxRate) || 18,
-    });
-    bumpDataVersion();
-    notify('Saved agency general settings.');
+    try {
+      await settingsService.updateSettings({
+        ...agencyForm,
+        defaultTaxRate: Number(agencyForm.defaultTaxRate) || 18,
+      });
+      bumpDataVersion();
+      notify('Saved agency settings to MongoDB.');
+    } catch (err) {
+      notify(err.message || 'Unable to save settings.', 'error');
+    }
   };
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
-    if (!activeUser?.id) return;
-    await settingsService.updateUser(activeUser.id, profileForm);
-    bumpDataVersion();
-    notify('Updated active profile settings.');
+    try {
+      await settingsService.updateOwnProfile(profileForm);
+      await refreshUser();
+      notify('Updated your profile.');
+    } catch (err) {
+      notify(err.message || 'Unable to update profile.', 'error');
+    }
   };
 
   const openAddUser = () => {
     setEditingUser(null);
-    setUserForm({ name: '', email: '', role: 'Developer', designation: '' });
+    setUserForm({
+      name: '',
+      email: '',
+      password: '',
+      role: 'Staff',
+      designation: '',
+      clientId: '',
+      status: 'Active',
+    });
     setUserErrors({});
     setUserModalOpen(true);
   };
@@ -98,8 +113,11 @@ export function SettingsPage() {
     setUserForm({
       name: u.name,
       email: u.email,
+      password: '',
       role: u.role,
       designation: u.designation || '',
+      clientId: u.clientId || '',
+      status: u.status || 'Active',
     });
     setUserErrors({});
     setUserModalOpen(true);
@@ -107,61 +125,75 @@ export function SettingsPage() {
 
   const handleSaveUser = async (e) => {
     e.preventDefault();
-    const nextErrors = validateRequiredFields(userForm, [
+    const required = [
       { key: 'name', label: 'Full name' },
       { key: 'email', label: 'Email' },
-    ]);
+    ];
+    if (!editingUser) {
+      required.push({ key: 'password', label: 'Initial password' });
+    }
+    const nextErrors = validateRequiredFields(userForm, required);
     if (userForm.email && !isValidEmail(userForm.email)) {
       nextErrors.email = 'Enter a valid email address.';
+    }
+    if (userForm.password && userForm.password.length < 8) {
+      nextErrors.password = 'Password must be at least 8 characters.';
     }
     if (Object.keys(nextErrors).length > 0) {
       setUserErrors(nextErrors);
       return;
     }
 
-    if (editingUser) {
-      await settingsService.updateUser(editingUser.id, userForm);
-      notify(`Updated user ${userForm.name}.`);
-    } else {
-      await settingsService.createUser(userForm);
-      notify(`Added user ${userForm.name} (${userForm.role}).`);
+    const payload = {
+      name: userForm.name,
+      email: userForm.email,
+      role: userForm.role,
+      designation: userForm.designation,
+      status: userForm.status,
+      clientId: userForm.role === 'Client' ? userForm.clientId || null : null,
+      ...(userForm.password ? { password: userForm.password } : {}),
+    };
+
+    try {
+      if (editingUser) {
+        await settingsService.updateUser(editingUser.id, payload);
+        notify(`Updated user ${userForm.name}.`);
+      } else {
+        await settingsService.createUser(payload);
+        notify(`Created user ${userForm.name} (${userForm.role}).`);
+      }
+      setUserModalOpen(false);
+      bumpDataVersion();
+    } catch (err) {
+      notify(err.message || 'Unable to save user.', 'error');
     }
-    setUserModalOpen(false);
-    bumpDataVersion();
   };
 
   const handleDeleteUser = async () => {
     if (!deleteUserTarget) return;
-    await settingsService.deleteUser(deleteUserTarget.id);
-    notify(`Removed demo user ${deleteUserTarget.name}.`, 'info');
-    setDeleteUserTarget(null);
-    bumpDataVersion();
+    try {
+      await settingsService.deleteUser(deleteUserTarget.id);
+      notify(`Deleted user ${deleteUserTarget.name}.`, 'info');
+      setDeleteUserTarget(null);
+      bumpDataVersion();
+    } catch (err) {
+      notify(err.message || 'Unable to delete user.', 'error');
+    }
   };
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Settings & User Roles"
-        badge="FRONTEND SIMULATION"
-        subtitle="Configure Unifynect agency defaults, profile details, demo roles, and reset sample data."
-        actions={
-          <button
-            type="button"
-            onClick={() => setResetConfirmOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#151A17] border border-white/15 text-xs font-medium text-white hover:border-[#A3FF12] hover:text-[#A3FF12] cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset Demo Data</span>
-          </button>
-        }
+        badge="RBAC ENFORCED"
+        subtitle="Configure Unifynect agency defaults, your profile, and server-authenticated team/client accounts."
       />
 
-      {/* Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-white/[0.08] pb-3">
         {[
           { id: 'general', label: 'General Settings' },
           { id: 'profile', label: 'Profile Settings' },
-          { id: 'roles', label: 'User & Role Management (Demo)' },
+          { id: 'roles', label: 'User & Role Management' },
         ].map((item) => (
           <button
             key={item.id}
@@ -178,7 +210,6 @@ export function SettingsPage() {
         ))}
       </div>
 
-      {/* Tab 1: General Settings */}
       {tab === 'general' && (
         <form
           onSubmit={handleSaveGeneral}
@@ -186,12 +217,10 @@ export function SettingsPage() {
         >
           <div className="flex items-center justify-between gap-4 pb-4 border-b border-white/[0.08]">
             <div>
-              <div className="text-xs font-mono uppercase text-[#9CA3AF] mb-2">
-                Agency Logo Placeholder
-              </div>
+              <div className="text-xs font-mono uppercase text-[#9CA3AF] mb-2">Agency Branding</div>
               <UnifynectLogo />
             </div>
-            <span className="text-[11px] font-mono text-[#72D92A]">BRAND LOCKED TO #A3FF12</span>
+            <span className="text-[11px] font-mono text-[#72D92A]">MONGODB PERSISTED</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -243,7 +272,7 @@ export function SettingsPage() {
                 className={INPUT_CLASS}
               />
             </FormField>
-            <FormField label="GSTIN (Demo)">
+            <FormField label="GSTIN">
               <input
                 type="text"
                 value={agencyForm.gstin || ''}
@@ -279,7 +308,6 @@ export function SettingsPage() {
         </form>
       )}
 
-      {/* Tab 2: Profile Settings */}
       {tab === 'profile' && (
         <form
           onSubmit={handleSaveProfile}
@@ -287,12 +315,12 @@ export function SettingsPage() {
         >
           <div className="flex items-center gap-4 pb-4 border-b border-white/[0.08]">
             <div className="w-14 h-14 rounded-xl bg-[#A3FF12]/15 border border-[#A3FF12]/40 text-[#A3FF12] font-display text-xl font-bold flex items-center justify-center">
-              {activeUser?.avatarInitials || 'FS'}
+              {activeUser?.avatarInitials || 'UN'}
             </div>
             <div>
               <div className="text-base font-bold text-white">{activeUser?.name}</div>
               <div className="text-xs text-[#9CA3AF]">
-                Active Demo Role: <span className="text-[#A3FF12] font-mono">{activeRole}</span>
+                Authenticated Role: <span className="text-[#A3FF12] font-mono">{activeRole}</span>
               </div>
             </div>
           </div>
@@ -305,15 +333,10 @@ export function SettingsPage() {
               className={INPUT_CLASS}
             />
           </FormField>
-          <FormField label="Email">
-            <input
-              type="email"
-              value={profileForm.email}
-              onChange={(e) => setProfileForm({ ...profileForm, email: e.target.value })}
-              className={INPUT_CLASS}
-            />
+          <FormField label="Email (Managed by Admin)">
+            <input type="email" value={activeUser?.email || ''} disabled className={INPUT_CLASS} />
           </FormField>
-          <FormField label="Role / Designation">
+          <FormField label="Designation">
             <input
               type="text"
               value={profileForm.designation}
@@ -330,64 +353,42 @@ export function SettingsPage() {
         </form>
       )}
 
-      {/* Tab 3: User & Role Management (Demo) */}
       {tab === 'roles' && (
         <div className="space-y-6">
-          <div className="p-4 rounded-xl bg-[#151A17] border border-amber-500/30 flex items-start gap-3 text-xs text-amber-200">
-            <Shield className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <div className="p-4 rounded-xl bg-[#151A17] border border-[#A3FF12]/30 flex items-start gap-3 text-xs text-white/90">
+            <Shield className="w-4 h-4 text-[#A3FF12] shrink-0 mt-0.5" />
             <span>
-              <strong>Frontend Role Simulation Only:</strong> Switching roles changes navigation and module visibility in the browser UI. Real JWT &amp; HTTP-only cookie enforcement will be implemented in the future Express + MongoDB backend.
+              <strong>Server-Side Authorization Active:</strong> Permissions are enforced on every Express API route via HTTP-only JWT verification and role middleware.
             </span>
           </div>
 
-          {/* Role Permission Overview Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-            {DEMO_ROLES.map((role) => {
-              const isCurrent = activeRole === role;
-              return (
-                <div
-                  key={role}
-                  className={`rounded-xl bg-[#151A17] border p-4 flex flex-col justify-between gap-3 ${
-                    isCurrent ? 'border-[#A3FF12]' : 'border-white/[0.08]'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-2">
-                      <span className="font-display text-sm font-bold text-white">{role}</span>
-                      {isCurrent && <StatusBadge value="Active" />}
-                    </div>
-                    <ul className="space-y-1.5 text-[11px] text-[#9CA3AF] list-disc list-inside">
-                      {ROLE_PERMISSIONS[role].map((perm, idx) => (
-                        <li key={idx}>{perm}</li>
-                      ))}
-                    </ul>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveRole(role);
-                      notify(`Switched demo navigation role to ${role}.`, 'info');
-                    }}
-                    className={`w-full py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                      isCurrent
-                        ? 'bg-[#A3FF12]/15 text-[#A3FF12] border border-[#A3FF12]/30'
-                        : 'bg-[#080B0A] text-white border border-white/10 hover:border-[#A3FF12]'
-                    }`}
-                  >
-                    {isCurrent ? 'Current Demo Role' : `Simulate ${role}`}
-                  </button>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4">
+            {DEMO_ROLES.map((role) => (
+              <div
+                key={role}
+                className={`rounded-xl bg-[#151A17] border p-4 space-y-2 ${
+                  activeRole === role ? 'border-[#A3FF12]' : 'border-white/[0.08]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display text-sm font-bold text-white">{role}</span>
+                  {activeRole === role && <StatusBadge value="Active" />}
                 </div>
-              );
-            })}
+                <ul className="space-y-1.5 text-[11px] text-[#9CA3AF] list-disc list-inside">
+                  {(ROLE_PERMISSIONS[role] || []).map((perm, idx) => (
+                    <li key={idx}>{perm}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
 
-          {/* Team & Demo User Listing */}
           <div className="rounded-xl bg-[#151A17] border border-white/[0.08] overflow-hidden">
             <div className="px-5 py-4 border-b border-white/[0.08] flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <UserCog className="w-4 h-4 text-[#A3FF12]" />
                 <h3 className="font-display text-base font-bold text-white">
-                  Demo Users ({users.length})
+                  System Users ({users.length})
                 </h3>
               </div>
               <button
@@ -424,7 +425,7 @@ export function SettingsPage() {
                     >
                       <Pencil className="w-3.5 h-3.5" />
                     </button>
-                    {users.length > 1 && (
+                    {u.id !== activeUser?.id && (
                       <button
                         type="button"
                         onClick={() => setDeleteUserTarget(u)}
@@ -441,12 +442,11 @@ export function SettingsPage() {
         </div>
       )}
 
-      {/* Add / Edit User Modal */}
       <Modal
         isOpen={userModalOpen}
         onClose={() => setUserModalOpen(false)}
-        title={editingUser ? `Edit Demo User — ${editingUser.id}` : 'Add Demo User'}
-        subtitle="ROLE ASSIGNMENT"
+        title={editingUser ? `Edit User — ${editingUser.code || editingUser.name}` : 'Create User Account'}
+        subtitle="USER & ROLE MANAGEMENT"
       >
         <form onSubmit={handleSaveUser} className="space-y-4">
           <FormField label="Full Name" required error={userErrors.name}>
@@ -465,6 +465,19 @@ export function SettingsPage() {
               className={INPUT_CLASS}
             />
           </FormField>
+          <FormField
+            label={editingUser ? 'New Password (optional)' : 'Password (min 8 chars)'}
+            required={!editingUser}
+            error={userErrors.password}
+          >
+            <input
+              type="password"
+              value={userForm.password}
+              onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
+              placeholder={editingUser ? 'Leave blank to keep existing password' : 'Minimum 8 characters'}
+              className={INPUT_CLASS}
+            />
+          </FormField>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField label="Role">
               <select
@@ -477,15 +490,39 @@ export function SettingsPage() {
                 ))}
               </select>
             </FormField>
-            <FormField label="Designation">
-              <input
-                type="text"
-                value={userForm.designation}
-                onChange={(e) => setUserForm({ ...userForm, designation: e.target.value })}
+            <FormField label="Status">
+              <select
+                value={userForm.status}
+                onChange={(e) => setUserForm({ ...userForm, status: e.target.value })}
                 className={INPUT_CLASS}
-              />
+              >
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
+              </select>
             </FormField>
           </div>
+          {userForm.role === 'Client' && (
+            <FormField label="Linked Client Record">
+              <select
+                value={userForm.clientId}
+                onChange={(e) => setUserForm({ ...userForm, clientId: e.target.value })}
+                className={INPUT_CLASS}
+              >
+                <option value="">Select client...</option>
+                {clients.map((c) => (
+                  <option key={c.id} value={c.id}>{c.companyName}</option>
+                ))}
+              </select>
+            </FormField>
+          )}
+          <FormField label="Designation">
+            <input
+              type="text"
+              value={userForm.designation}
+              onChange={(e) => setUserForm({ ...userForm, designation: e.target.value })}
+              className={INPUT_CLASS}
+            />
+          </FormField>
           <div className="pt-2 flex justify-end gap-3">
             <button
               type="button"
@@ -498,7 +535,7 @@ export function SettingsPage() {
               type="submit"
               className="px-5 py-2 rounded-lg bg-[#A3FF12] text-[#080B0A] text-xs font-bold uppercase tracking-wider cursor-pointer"
             >
-              {editingUser ? 'Save User' : 'Add User'}
+              {editingUser ? 'Save User' : 'Create User'}
             </button>
           </div>
         </form>
@@ -508,18 +545,8 @@ export function SettingsPage() {
         isOpen={Boolean(deleteUserTarget)}
         onClose={() => setDeleteUserTarget(null)}
         onConfirm={handleDeleteUser}
-        title="Delete Demo User"
-        message={`Remove ${deleteUserTarget?.name} from demo users?`}
-      />
-
-      <ConfirmDialog
-        isOpen={resetConfirmOpen}
-        onClose={() => setResetConfirmOpen(false)}
-        onConfirm={resetAllDemoData}
-        title="Reset All Demo Data"
-        message="This restores all 16 modules (clients, leads, projects, tasks, proposals, contracts, invoices, payments, files, messages, calendar, expenses, portfolio, users) back to the original Unifynect seed dataset."
-        confirmLabel="Reset Demo Data"
-        tone="primary"
+        title="Delete User Account"
+        message={`Permanently remove ${deleteUserTarget?.name} (${deleteUserTarget?.email})?`}
       />
     </div>
   );

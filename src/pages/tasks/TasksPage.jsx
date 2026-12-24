@@ -44,14 +44,18 @@ export function TasksPage() {
   const [deleteTarget, setDeleteTarget] = useState(null);
 
   const loadData = async () => {
-    const [t, p, u] = await Promise.all([
-      tasksService.list(),
-      projectsService.list(),
-      settingsService.listUsers(),
-    ]);
-    setTasks(t);
-    setProjects(p);
-    setUsers(u.filter((user) => user.role !== 'Client'));
+    try {
+      const [t, p, u] = await Promise.all([
+        tasksService.list(),
+        projectsService.list(),
+        settingsService.listTeamDirectory(),
+      ]);
+      setTasks(t);
+      setProjects(p);
+      setUsers(u);
+    } catch (err) {
+      notify(err.message || 'Unable to load tasks.', 'error');
+    }
   };
 
   useEffect(() => {
@@ -108,29 +112,51 @@ export function TasksPage() {
       return;
     }
 
-    if (editingTask) {
-      await tasksService.update(editingTask.id, form);
-      notify(`Updated task ${form.title}.`);
-    } else {
-      await tasksService.create(form);
-      notify(`Created task ${form.title}.`);
+    try {
+      if (editingTask) {
+        await tasksService.update(editingTask.id, form);
+        notify(`Updated task ${form.title}.`);
+      } else {
+        await tasksService.create(form);
+        notify(`Created task ${form.title}.`);
+      }
+      setFormOpen(false);
+      loadData();
+    } catch (err) {
+      notify(err.message || 'Unable to save task.', 'error');
     }
-    setFormOpen(false);
-    loadData();
   };
 
   const handleStatusChange = async (taskId, status) => {
-    await tasksService.update(taskId, { status });
-    notify(`Task ${taskId} moved to ${status}.`);
-    loadData();
+    const existing = tasks.find((t) => t.id === taskId);
+    if (!existing) return;
+    try {
+      await tasksService.update(taskId, {
+        title: existing.title,
+        projectId: existing.projectId,
+        assigneeId: existing.assigneeId || null,
+        priority: existing.priority,
+        status,
+        dueDate: existing.dueDate,
+        description: existing.description || '',
+      });
+      notify(`Task ${existing.code || taskId} moved to ${status}.`);
+      loadData();
+    } catch (err) {
+      notify(err.message || 'Unable to update task status.', 'error');
+    }
   };
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
-    await tasksService.remove(deleteTarget.id);
-    notify(`Deleted task ${deleteTarget.title}.`, 'info');
-    setDeleteTarget(null);
-    loadData();
+    try {
+      await tasksService.remove(deleteTarget.id);
+      notify(`Deleted task ${deleteTarget.title}.`, 'info');
+      setDeleteTarget(null);
+      loadData();
+    } catch (err) {
+      notify(err.message || 'Unable to delete task.', 'error');
+    }
   };
 
   const columns = [

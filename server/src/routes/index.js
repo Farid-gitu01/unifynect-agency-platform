@@ -1,0 +1,42 @@
+import { Router } from 'express';
+import healthRoutes from './health.routes.js';
+import authRoutes from './auth.routes.js';
+import dashboardRoutes from './dashboard.routes.js';
+import clientsRoutes from './clients.routes.js';
+import leadsRoutes from './leads.routes.js';
+import projectsRoutes from './projects.routes.js';
+import tasksRoutes from './tasks.routes.js';
+import clientPortalRoutes from './clientPortal.routes.js';
+import proposalsRoutes from './proposals.routes.js';
+import contractsRoutes from './contracts.routes.js';
+import invoicesRoutes from './invoices.routes.js';
+import paymentsRoutes from './payments.routes.js';
+import filesRoutes from './files.routes.js';
+import communicationRoutes from './communication.routes.js';
+import calendarRoutes from './calendar.routes.js';
+import expensesRoutes from './expenses.routes.js';
+import portfolioRoutes from './portfolio.routes.js';
+import settingsRoutes from './settings.routes.js';
+
+const router = Router();
+
+router.use('/health', healthRoutes);
+router.use('/auth', authRoutes);
+router.use('/dashboard', dashboardRoutes);
+router.use('/clients', clientsRoutes);
+router.use('/leads', leadsRoutes);
+router.use('/projects', projectsRoutes);
+router.use('/tasks', tasksRoutes);
+router.use('/client-portal', clientPortalRoutes);
+router.use('/proposals', proposalsRoutes);
+router.use('/contracts', contractsRoutes);
+router.use('/invoices', invoicesRoutes);
+router.use('/payments', paymentsRoutes);
+router.use('/files', filesRoutes);
+router.use('/communication', communicationRoutes);
+router.use('/calendar', calendarRoutes);
+router.use('/expenses', expensesRoutes);
+router.use('/portfolio', portfolioRoutes);
+router.use('/settings', settingsRoutes);
+
+export default router;

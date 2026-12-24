@@ -14,7 +14,7 @@ import { EmptyState } from '../../components/ui/EmptyState.jsx';
 import { FormField, INPUT_CLASS } from '../../components/forms/FormField.jsx';
 
 export function FilesPage() {
-  const { activeUser, dataVersion, notify } = useAgency();
+  const { dataVersion, notify } = useAgency();
   const [files, setFiles] = useState([]);
   const [clients, setClients] = useState([]);
   const [projects, setProjects] = useState([]);
@@ -24,6 +24,7 @@ export function FilesPage() {
   const [clientFilter, setClientFilter] = useState('All');
 
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploadMeta, setUploadMeta] = useState({
     name: '',
@@ -38,14 +39,18 @@ export function FilesPage() {
   const fileInputRef = useRef(null);
 
   const loadData = async () => {
-    const [f, c, p] = await Promise.all([
-      filesService.list(),
-      clientsService.list(),
-      projectsService.list(),
-    ]);
-    setFiles(f);
-    setClients(c);
-    setProjects(p);
+    try {
+      const [f, c, p] = await Promise.all([
+        filesService.list(),
+        clientsService.list(),
+        projectsService.list(),
+      ]);
+      setFiles(f);
+      setClients(c);
+      setProjects(p);
+    } catch (err) {
+      notify(err.message || 'Failed to load files.', 'error');
+    }
   };
 
   useEffect(() => {
@@ -100,55 +105,60 @@ export function FilesPage() {
 
   const handleUploadSubmit = async (e) => {
     e.preventDefault();
-    if (!selectedFile && !uploadMeta.name.trim()) {
-      notify('Select a local file or enter a demo file name.', 'error');
+    if (!selectedFile) {
+      notify('Select a file to upload to Cloudinary.', 'error');
       return;
     }
-    await filesService.uploadLocalFile(selectedFile, {
-      ...uploadMeta,
-      uploadedBy: activeUser.name,
-    });
-    notify(`Added file record "${uploadMeta.name || selectedFile?.name}" to local store.`);
-    setUploadOpen(false);
-    loadData();
+    setUploading(true);
+    try {
+      await filesService.uploadLocalFile(selectedFile, uploadMeta);
+      notify(`Uploaded "${uploadMeta.name || selectedFile.name}" via Cloudinary.`);
+      setUploadOpen(false);
+      loadData();
+    } catch (err) {
+      notify(err.message || 'File upload failed.', 'error');
+    } finally {
+      setUploading(false);
+    }
   };
 
-  const handleDownloadDemo = (file) => {
-    if (file.previewUrl) {
-      const a = document.createElement('a');
-      a.href = file.previewUrl;
-      a.download = file.name;
-      a.click();
+  const handleDownload = (file) => {
+    if (file.secureUrl) {
+      window.open(file.secureUrl, '_blank', 'noopener,noreferrer');
       return;
     }
-    const content =
-      file.previewText ||
-      `Unifynect Demo File Record\nName: ${file.name}\nCategory: ${file.category}\nDescription: ${file.description}`;
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = file.name.endsWith('.txt') || file.name.endsWith('.json') ? file.name : `${file.name}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
-    notify(`Downloaded local demo copy for ${file.name}.`, 'info');
+    if (file.previewText) {
+      const blob = new Blob([file.previewText], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${file.name}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+    notify('No remote Cloudinary URL is attached to this seeded metadata record.', 'info');
   };
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
-    await filesService.remove(deleteTarget.id);
-    notify(`Removed file record ${deleteTarget.name}.`, 'info');
-    if (previewFile?.id === deleteTarget.id) setPreviewFile(null);
-    setDeleteTarget(null);
-    loadData();
+    try {
+      await filesService.remove(deleteTarget.id);
+      notify(`Removed file "${deleteTarget.name}".`, 'info');
+      if (previewFile?.id === deleteTarget.id) setPreviewFile(null);
+      setDeleteTarget(null);
+      loadData();
+    } catch (err) {
+      notify(err.message || 'Failed to delete file.', 'error');
+    }
   };
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="File Management"
-        badge="LOCAL BROWSER DEMO"
-        subtitle="Centralized project assets & documents. Uses local browser handling (Cloudinary ready for future phase)."
+        badge="CLOUDINARY BACKEND"
+        subtitle="Server-authorized Cloudinary uploads with MongoDB metadata storage (no binaries stored in MongoDB)."
         actions={
           <button
             type="button"
@@ -156,12 +166,11 @@ export function FilesPage() {
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#A3FF12] text-[#080B0A] text-xs font-bold uppercase tracking-wider hover:brightness-110 cursor-pointer"
           >
             <Upload className="w-4 h-4" />
-            <span>Upload Local File</span>
+            <span>Upload File</span>
           </button>
         }
       />
 
-      {/* Category Pills */}
       <div className="flex flex-wrap gap-2">
         {['All', ...FILE_CATEGORIES].map((cat) => (
           <button
@@ -179,7 +188,6 @@ export function FilesPage() {
         ))}
       </div>
 
-      {/* Search & Client Filter */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-[#9CA3AF] absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -207,8 +215,8 @@ export function FilesPage() {
         <EmptyState
           icon={FolderOpen}
           title="No files match your filters"
-          description="Upload a local file or switch category filters."
-          actionLabel="Upload Local File"
+          description="Upload a file via Cloudinary or adjust your filters."
+          actionLabel="Upload File"
           onAction={openUploadModal}
         />
       ) : (
@@ -254,8 +262,8 @@ export function FilesPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDownloadDemo(file)}
-                      title="Download local demo file"
+                      onClick={() => handleDownload(file)}
+                      title="Open / Download file"
                       className="p-1.5 rounded-lg bg-[#080B0A] border border-white/10 text-[#9CA3AF] hover:text-white cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -263,7 +271,7 @@ export function FilesPage() {
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(file)}
-                      title="Delete file record"
+                      title="Delete file"
                       className="p-1.5 rounded-lg bg-[#080B0A] border border-white/10 text-[#9CA3AF] hover:text-rose-400 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -276,35 +284,29 @@ export function FilesPage() {
         </div>
       )}
 
-      {/* Upload Modal */}
       <Modal
         isOpen={uploadOpen}
         onClose={() => setUploadOpen(false)}
-        title="Upload Local File (Demo)"
-        subtitle="BROWSER FILE HANDLER"
+        title="Upload Asset to Cloudinary"
+        subtitle="SECURE SERVER UPLOAD"
       >
         <form onSubmit={handleUploadSubmit} className="space-y-4">
           <div
             onClick={() => fileInputRef.current?.click()}
             className="p-6 rounded-xl border border-dashed border-white/20 hover:border-[#A3FF12] bg-[#080B0A] text-center cursor-pointer transition-colors"
           >
-            <input
-              ref={fileInputRef}
-              type="file"
-              onChange={handleFileInput}
-              className="hidden"
-            />
+            <input ref={fileInputRef} type="file" onChange={handleFileInput} className="hidden" />
             <Plus className="w-6 h-6 text-[#A3FF12] mx-auto mb-2" />
             <div className="text-xs font-semibold text-white">
-              {selectedFile ? selectedFile.name : 'Click to pick any local file from your device'}
+              {selectedFile ? selectedFile.name : 'Click to pick an image, PDF, or document (max 10 MB)'}
             </div>
             <div className="text-[11px] text-[#9CA3AF] mt-1">
-              Processed locally in browser memory — no external cloud upload yet.
+              Validated on the server and stored in Cloudinary with metadata in MongoDB.
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <FormField label="File Display Name">
+            <FormField label="Display Name">
               <input
                 type="text"
                 value={uploadMeta.name}
@@ -369,38 +371,38 @@ export function FilesPage() {
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-lg bg-[#A3FF12] text-[#080B0A] text-xs font-bold uppercase tracking-wider hover:brightness-110 cursor-pointer"
+              disabled={uploading}
+              className="px-5 py-2 rounded-lg bg-[#A3FF12] text-[#080B0A] text-xs font-bold uppercase tracking-wider hover:brightness-110 disabled:opacity-50 cursor-pointer"
             >
-              Add File Record
+              {uploading ? 'Uploading...' : 'Upload to Cloudinary'}
             </button>
           </div>
         </form>
       </Modal>
 
-      {/* File Preview Modal */}
       <Modal
         isOpen={Boolean(previewFile)}
         onClose={() => setPreviewFile(null)}
         title={previewFile?.name || ''}
-        subtitle={previewFile ? `${previewFile.id} • ${previewFile.category}` : ''}
+        subtitle={previewFile ? `${previewFile.code || previewFile.id} • ${previewFile.category}` : ''}
         footer={
           previewFile && (
             <button
               type="button"
-              onClick={() => handleDownloadDemo(previewFile)}
+              onClick={() => handleDownload(previewFile)}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#A3FF12] text-[#080B0A] text-xs font-bold cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" /> Download Local Copy
+              <Download className="w-3.5 h-3.5" /> Open Asset
             </button>
           )
         }
       >
         {previewFile && (
           <div className="space-y-4 text-xs">
-            {previewFile.previewUrl ? (
+            {previewFile.secureUrl && previewFile.mimeType?.startsWith('image/') ? (
               <div className="rounded-xl bg-[#080B0A] border border-white/10 p-3 flex justify-center">
                 <img
-                  src={previewFile.previewUrl}
+                  src={previewFile.secureUrl}
                   alt={previewFile.name}
                   className="max-h-72 rounded-lg object-contain"
                 />
@@ -411,7 +413,9 @@ export function FilesPage() {
               </pre>
             ) : (
               <div className="p-6 rounded-xl bg-[#080B0A] border border-white/10 text-center text-[#9CA3AF]">
-                Binary asset preview unavailable in demo mode ({previewFile.mimeType}). Use Download Local Copy for metadata summary.
+                {previewFile.secureUrl
+                  ? 'Cloudinary asset hosted remotely. Click Open Asset to view or download.'
+                  : 'Metadata-only seeded record.'}
               </div>
             )}
 
@@ -426,7 +430,7 @@ export function FilesPage() {
               </div>
               <div>
                 <span className="text-[#9CA3AF]">Uploaded By: </span>
-                <span className="text-white">{previewFile.uploadedBy}</span>
+                <span className="text-white">{previewFile.uploadedByName || 'Team'}</span>
               </div>
               <div>
                 <span className="text-[#9CA3AF]">Size: </span>
@@ -441,8 +445,10 @@ export function FilesPage() {
         isOpen={Boolean(deleteTarget)}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
-        title="Delete File Record"
-        message={`Remove "${deleteTarget?.name}" from local file metadata?`}
+        title="Delete File"
+        message={`Permanently delete "${deleteTarget?.name}"${
+          deleteTarget?.cloudinaryPublicId ? ' and its Cloudinary asset' : ''
+        }?`}
       />
     </div>
   );

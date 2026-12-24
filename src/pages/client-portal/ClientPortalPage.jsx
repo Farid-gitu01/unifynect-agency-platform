@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  ExternalLink,
   FileText,
   FolderOpen,
   MessageSquare,
@@ -9,147 +10,107 @@ import {
   ShieldCheck,
   UserCheck,
 } from 'lucide-react';
-import { clientsService } from '../../services/clients.service.js';
-import { projectsService } from '../../services/projects.service.js';
-import { tasksService } from '../../services/tasks.service.js';
-import { filesService } from '../../services/files.service.js';
-import { proposalsService } from '../../services/proposals.service.js';
-import { invoicesService } from '../../services/invoices.service.js';
-import { communicationService } from '../../services/communication.service.js';
+import { clientPortalService } from '../../services/clientPortal.service.js';
 import { useAgency } from '../../context/AgencyContext.jsx';
-import { computeInvoiceTotals, formatDate, formatDateTime, formatFileSize, formatINR } from '../../utils/formatters.js';
+import { formatDate, formatDateTime, formatFileSize, formatINR } from '../../utils/formatters.js';
 import { StatusBadge } from '../../components/ui/StatusBadge.jsx';
 
 export function ClientPortalPage() {
-  const { activePortalClientId, setActivePortalClientId, dataVersion, notify } = useAgency();
-  const [clients, setClients] = useState([]);
-  const [projects, setProjects] = useState([]);
-  const [tasks, setTasks] = useState([]);
-  const [files, setFiles] = useState([]);
-  const [proposals, setProposals] = useState([]);
-  const [invoices, setInvoices] = useState([]);
-  const [conversations, setConversations] = useState([]);
+  const { activeRole, activePortalClientId, setActivePortalClientId, dataVersion, notify } =
+    useAgency();
+  const [portalData, setPortalData] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('overview');
   const [replyText, setReplyText] = useState('');
 
-  const loadData = async () => {
-    const [c, p, t, f, pr, inv, conv] = await Promise.all([
-      clientsService.list(),
-      projectsService.list(),
-      tasksService.list(),
-      filesService.list(),
-      proposalsService.list(),
-      invoicesService.list(),
-      communicationService.list(),
-    ]);
-    setClients(c);
-    setProjects(p);
-    setTasks(t);
-    setFiles(f);
-    setProposals(pr);
-    setInvoices(inv);
-    setConversations(conv);
-  };
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const targetId = activeRole === 'Client' ? undefined : activePortalClientId || undefined;
+      const data = await clientPortalService.getPortalData(targetId);
+      setPortalData(data);
+    } catch (err) {
+      notify(err.message || 'Unable to load client portal records.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [activeRole, activePortalClientId, notify]);
 
   useEffect(() => {
     loadData();
-  }, [dataVersion]);
-
-  const currentClient = useMemo(
-    () => clients.find((c) => c.id === activePortalClientId) || clients[0] || null,
-    [clients, activePortalClientId]
-  );
-
-  // Scoped strictly to selected demo client
-  const scopedProjects = useMemo(
-    () => (currentClient ? projects.filter((p) => p.clientId === currentClient.id) : []),
-    [projects, currentClient]
-  );
-
-  const scopedProjectIds = useMemo(
-    () => new Set(scopedProjects.map((p) => p.id)),
-    [scopedProjects]
-  );
-
-  const scopedTasks = useMemo(
-    () => tasks.filter((t) => scopedProjectIds.has(t.projectId)),
-    [tasks, scopedProjectIds]
-  );
-
-  const scopedFiles = useMemo(
-    () => (currentClient ? files.filter((f) => f.clientId === currentClient.id) : []),
-    [files, currentClient]
-  );
-
-  const scopedProposals = useMemo(
-    () => (currentClient ? proposals.filter((p) => p.clientId === currentClient.id) : []),
-    [proposals, currentClient]
-  );
-
-  const scopedInvoices = useMemo(
-    () => (currentClient ? invoices.filter((i) => i.clientId === currentClient.id) : []),
-    [invoices, currentClient]
-  );
-
-  const scopedConversations = useMemo(
-    () => (currentClient ? conversations.filter((c) => c.clientId === currentClient.id) : []),
-    [conversations, currentClient]
-  );
+  }, [loadData, dataVersion]);
 
   const handleSendClientReply = async (e, conversationId) => {
     e.preventDefault();
-    if (!replyText.trim() || !currentClient) return;
-    await communicationService.sendMessage(conversationId, {
-      sender: currentClient.fullName,
-      senderRole: 'Client',
-      text: replyText.trim(),
-    });
-    setReplyText('');
-    notify('Simulated client message added to thread.');
-    loadData();
+    if (!replyText.trim()) return;
+    try {
+      await clientPortalService.reply(conversationId, replyText.trim());
+      setReplyText('');
+      notify('Message saved to conversation.');
+      loadData();
+    } catch (err) {
+      notify(err.message || 'Failed to send reply.', 'error');
+    }
   };
 
-  if (!currentClient) {
-    return <div className="text-sm text-[#9CA3AF]">Loading simulated client portal...</div>;
+  if (loading) {
+    return <div className="text-sm text-[#9CA3AF]">Loading authorized client portal...</div>;
   }
+
+  const currentClient = portalData?.client;
+  if (!currentClient) {
+    return (
+      <div className="rounded-xl bg-[#151A17] border border-white/[0.08] p-8 text-center text-sm text-[#9CA3AF]">
+        No client record is assigned to this portal view yet.
+      </div>
+    );
+  }
+
+  const scopedProjects = portalData.projects || [];
+  const scopedTasks = portalData.tasks || [];
+  const scopedFiles = portalData.files || [];
+  const scopedProposals = portalData.proposals || [];
+  const scopedInvoices = portalData.invoices || [];
+  const scopedConversations = portalData.conversations || [];
+  const availableClients = portalData.availableClients || [];
 
   return (
     <div className="space-y-6">
-      {/* Client Switcher Header */}
       <div className="rounded-2xl bg-[#151A17] border border-white/[0.08] p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="inline-flex items-center gap-2 text-xs font-mono text-[#A3FF12]">
             <UserCheck className="w-4 h-4" />
-            <span>CLIENT PORTAL VIEW &middot; {currentClient.id}</span>
+            <span>CLIENT PORTAL VIEW &middot; {currentClient.code || currentClient.id}</span>
           </div>
           <h1 className="font-display text-2xl font-bold text-white">
             Welcome, {currentClient.fullName}
           </h1>
           <p className="text-xs text-[#9CA3AF]">
-            {currentClient.companyName} &middot; {currentClient.location} &middot; Showing only records assigned to your account
+            {currentClient.companyName} &middot; {currentClient.location} &middot; Authorized records only
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-          <label htmlFor="portalClientSwitch" className="text-xs font-mono text-[#9CA3AF]">
-            Simulate Client Account:
-          </label>
-          <select
-            id="portalClientSwitch"
-            value={currentClient.id}
-            onChange={(e) => setActivePortalClientId(e.target.value)}
-            className="px-3.5 py-2 rounded-lg bg-[#080B0A] border border-[#A3FF12]/40 text-xs text-white focus:outline-none focus:border-[#A3FF12]"
-          >
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.fullName} — {c.companyName}
-              </option>
-            ))}
-          </select>
-        </div>
+        {activeRole !== 'Client' && availableClients.length > 0 && (
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+            <label htmlFor="portalClientSwitch" className="text-xs font-mono text-[#9CA3AF]">
+              Inspect Client Account:
+            </label>
+            <select
+              id="portalClientSwitch"
+              value={currentClient.id}
+              onChange={(e) => setActivePortalClientId(e.target.value)}
+              className="px-3.5 py-2 rounded-lg bg-[#080B0A] border border-[#A3FF12]/40 text-xs text-white focus:outline-none focus:border-[#A3FF12]"
+            >
+              {availableClients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.fullName} — {c.companyName}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
-      {/* Portal Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-white/[0.08] pb-3">
         {[
           { id: 'overview', label: 'Project & Milestones' },
@@ -174,7 +135,6 @@ export function ClientPortalPage() {
         ))}
       </div>
 
-      {/* Tab 1: Overview & Milestones */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -217,10 +177,8 @@ export function ClientPortalPage() {
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <span className="font-mono text-xs text-[#A3FF12]">{proj.id}</span>
-                      <h2 className="font-display text-xl font-bold text-white mt-0.5">
-                        {proj.name}
-                      </h2>
+                      <span className="font-mono text-xs text-[#A3FF12]">{proj.code || proj.id}</span>
+                      <h2 className="font-display text-xl font-bold text-white mt-0.5">{proj.name}</h2>
                       <p className="text-xs text-[#9CA3AF] mt-1">
                         {proj.category} &middot; {formatDate(proj.startDate)} &rarr;{' '}
                         {formatDate(proj.deadline)}
@@ -231,7 +189,6 @@ export function ClientPortalPage() {
 
                   <p className="text-sm text-white/90">{proj.description}</p>
 
-                  {/* Progress Bar */}
                   <div className="space-y-1.5">
                     <div className="flex justify-between text-xs">
                       <span className="text-[#9CA3AF]">Overall Completion</span>
@@ -242,7 +199,6 @@ export function ClientPortalPage() {
                     </div>
                   </div>
 
-                  {/* Project Milestones */}
                   <div>
                     <h3 className="text-xs font-mono uppercase tracking-wider text-[#9CA3AF] mb-2.5">
                       Project Milestones
@@ -282,7 +238,6 @@ export function ClientPortalPage() {
         </div>
       )}
 
-      {/* Tab 2: Task Updates */}
       {activeTab === 'tasks' && (
         <div className="rounded-xl bg-[#151A17] border border-white/[0.08] p-5 space-y-3">
           <h2 className="font-display text-base font-bold text-white">Task Updates</h2>
@@ -307,7 +262,6 @@ export function ClientPortalPage() {
         </div>
       )}
 
-      {/* Tab 3: Shared Files */}
       {activeTab === 'files' && (
         <div className="rounded-xl bg-[#151A17] border border-white/[0.08] p-5 space-y-3">
           <div className="flex items-center gap-2">
@@ -328,8 +282,20 @@ export function ClientPortalPage() {
                     <StatusBadge value={f.category} tone="electric" />
                   </div>
                   <div className="text-xs text-[#9CA3AF]">{f.description}</div>
-                  <div className="text-[11px] font-mono text-[#9CA3AF]/80">
-                    {formatFileSize(f.size)} &middot; Uploaded {formatDate(f.uploadedAt)}
+                  <div className="flex items-center justify-between text-[11px] font-mono text-[#9CA3AF]/80">
+                    <span>
+                      {formatFileSize(f.size)} &middot; Uploaded {formatDate(f.uploadedAt)}
+                    </span>
+                    {f.secureUrl && (
+                      <a
+                        href={f.secureUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[#A3FF12] hover:underline"
+                      >
+                        Open <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
                   </div>
                 </div>
               ))}
@@ -338,7 +304,6 @@ export function ClientPortalPage() {
         </div>
       )}
 
-      {/* Tab 4: Proposals */}
       {activeTab === 'proposals' && (
         <div className="rounded-xl bg-[#151A17] border border-white/[0.08] p-5 space-y-3">
           <div className="flex items-center gap-2">
@@ -369,52 +334,43 @@ export function ClientPortalPage() {
         </div>
       )}
 
-      {/* Tab 5: Invoices */}
       {activeTab === 'invoices' && (
         <div className="rounded-xl bg-[#151A17] border border-white/[0.08] p-5 space-y-3">
           <div className="flex items-center gap-2">
             <Receipt className="w-4 h-4 text-[#A3FF12]" />
-            <h2 className="font-display text-base font-bold text-white">
-              Invoice Overview (Demo Records)
-            </h2>
+            <h2 className="font-display text-base font-bold text-white">Invoice Overview</h2>
           </div>
           {scopedInvoices.length === 0 ? (
             <p className="text-xs text-[#9CA3AF]">No invoices issued for your account.</p>
           ) : (
-            scopedInvoices.map((inv) => {
-              const { total } = computeInvoiceTotals(inv.lineItems, inv.discount, inv.taxRate);
-              return (
-                <div
-                  key={inv.id}
-                  className="p-4 rounded-lg bg-[#080B0A] border border-white/[0.06] flex flex-wrap items-center justify-between gap-3"
-                >
-                  <div>
-                    <div className="font-mono text-xs text-[#A3FF12]">{inv.invoiceNumber}</div>
-                    <div className="text-sm font-semibold text-white mt-0.5">{formatINR(total)}</div>
-                    <div className="text-xs text-[#9CA3AF]">
-                      Issued {formatDate(inv.issueDate)} &middot; Due {formatDate(inv.dueDate)}
-                    </div>
+            scopedInvoices.map((inv) => (
+              <div
+                key={inv.id}
+                className="p-4 rounded-lg bg-[#080B0A] border border-white/[0.06] flex flex-wrap items-center justify-between gap-3"
+              >
+                <div>
+                  <div className="font-mono text-xs text-[#A3FF12]">{inv.invoiceNumber}</div>
+                  <div className="text-sm font-semibold text-white mt-0.5">{formatINR(inv.total)}</div>
+                  <div className="text-xs text-[#9CA3AF]">
+                    Issued {formatDate(inv.issueDate)} &middot; Due {formatDate(inv.dueDate)}
                   </div>
-                  <StatusBadge value={inv.status} />
                 </div>
-              );
-            })
+                <StatusBadge value={inv.status} />
+              </div>
+            ))
           )}
         </div>
       )}
 
-      {/* Tab 6: Communication History */}
       {activeTab === 'messages' && (
         <div className="rounded-xl bg-[#151A17] border border-white/[0.08] p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <MessageSquare className="w-4 h-4 text-[#A3FF12]" />
-              <h2 className="font-display text-base font-bold text-white">
-                Communication History (Simulation)
-              </h2>
+              <h2 className="font-display text-base font-bold text-white">Communication History</h2>
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[#9CA3AF]">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#A3FF12]" /> Local Demo Thread
+              <ShieldCheck className="w-3.5 h-3.5 text-[#A3FF12]" /> Persisted Thread
             </span>
           </div>
           {scopedConversations.length === 0 ? (
@@ -427,7 +383,7 @@ export function ClientPortalPage() {
               >
                 <div className="text-sm font-semibold text-white">{conv.subject}</div>
                 <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
-                  {conv.messages.map((msg) => (
+                  {(conv.messages || []).map((msg) => (
                     <div
                       key={msg.id}
                       className={`p-3 rounded-lg text-xs ${
@@ -453,7 +409,7 @@ export function ClientPortalPage() {
                     type="text"
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
-                    placeholder="Write a simulated client reply..."
+                    placeholder="Write a message..."
                     className="flex-1 px-3 py-2 rounded-lg bg-[#151A17] border border-white/10 text-xs text-white focus:outline-none focus:border-[#A3FF12]"
                   />
                   <button

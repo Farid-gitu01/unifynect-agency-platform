@@ -123,34 +123,46 @@ export function ProjectsPage() {
       progress: Math.max(0, Math.min(100, Number(form.progress) || 0)),
     };
 
-    if (editingProject) {
-      await projectsService.update(editingProject.id, payload);
-      notify(`Updated project ${payload.name}.`);
-    } else {
-      await projectsService.create(payload);
-      notify(`Created project ${payload.name}.`);
+    try {
+      if (editingProject) {
+        await projectsService.update(editingProject.id, payload);
+        notify(`Updated project ${payload.name}.`);
+      } else {
+        await projectsService.create(payload);
+        notify(`Created project ${payload.name}.`);
+      }
+      setFormOpen(false);
+      loadData();
+    } catch (err) {
+      notify(err.message || 'Unable to save project.', 'error');
     }
-    setFormOpen(false);
-    loadData();
   };
 
   const handleAddActivity = async (e) => {
     e.preventDefault();
     if (!detailProject || !activityNote.trim()) return;
-    const updated = await projectsService.addActivity(detailProject.id, activityNote.trim());
-    setActivityNote('');
-    if (updated) setDetailProject(updated);
-    notify('Added activity entry.');
-    loadData();
+    try {
+      const updated = await projectsService.addActivity(detailProject.id, activityNote.trim());
+      setActivityNote('');
+      if (updated) setDetailProject(updated);
+      notify('Added activity entry.');
+      loadData();
+    } catch (err) {
+      notify(err.message || 'Unable to log activity.', 'error');
+    }
   };
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
-    await projectsService.remove(deleteTarget.id);
-    notify(`Deleted project ${deleteTarget.name}.`, 'info');
-    if (detailProject?.id === deleteTarget.id) setDetailProject(null);
-    setDeleteTarget(null);
-    loadData();
+    try {
+      await projectsService.remove(deleteTarget.id);
+      notify(`Deleted project ${deleteTarget.name}.`, 'info');
+      if (detailProject?.id === deleteTarget.id) setDetailProject(null);
+      setDeleteTarget(null);
+      loadData();
+    } catch (err) {
+      notify(err.message || 'Unable to delete project.', 'error');
+    }
   };
 
   const relatedTasks = useMemo(
@@ -168,7 +180,7 @@ export function ProjectsPage() {
       key: 'id',
       label: 'ID',
       sortable: true,
-      render: (r) => <span className="font-mono text-xs text-[#A3FF12]">{r.id}</span>,
+      render: (r) => <span className="font-mono text-xs text-[#A3FF12]">{r.code || r.id}</span>,
     },
     {
       key: 'name',

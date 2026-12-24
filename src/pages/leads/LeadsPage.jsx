@@ -101,38 +101,69 @@ export function LeadsPage() {
       return;
     }
 
-    const payload = { ...form, estimatedBudget: Number(form.estimatedBudget) || 0 };
-    if (editingLead) {
-      await leadsService.update(editingLead.id, payload);
-      notify(`Updated lead ${payload.companyName}.`);
-    } else {
-      await leadsService.create(payload);
-      notify(`Added lead ${payload.companyName}.`);
+    try {
+      const payload = { ...form, estimatedBudget: Number(form.estimatedBudget) || 0 };
+      if (editingLead) {
+        await leadsService.update(editingLead.id, payload);
+        notify(`Updated lead ${payload.companyName}.`);
+      } else {
+        await leadsService.create(payload);
+        notify(`Added lead ${payload.companyName}.`);
+      }
+      setFormOpen(false);
+      loadLeads();
+    } catch (err) {
+      notify(err.message || 'Unable to save lead.', 'error');
     }
-    setFormOpen(false);
-    loadLeads();
   };
 
   const handleStatusChange = async (leadId, status) => {
-    await leadsService.update(leadId, { status });
-    notify(`Lead ${leadId} moved to ${status}.`);
-    loadLeads();
+    const existing = leads.find((l) => l.id === leadId);
+    if (!existing) return;
+    try {
+      await leadsService.update(leadId, {
+        fullName: existing.fullName,
+        companyName: existing.companyName,
+        email: existing.email,
+        phone: existing.phone || '',
+        location: existing.location || '',
+        serviceInterest: existing.serviceInterest,
+        source: existing.source,
+        priority: existing.priority,
+        status,
+        estimatedBudget: existing.estimatedBudget,
+        followUpDate: existing.followUpDate || '',
+        notes: existing.notes || '',
+      });
+      notify(`Lead ${existing.code || leadId} moved to ${status}.`);
+      loadLeads();
+    } catch (err) {
+      notify(err.message || 'Unable to update lead stage.', 'error');
+    }
   };
 
   const handleConvertToClient = async (lead) => {
-    const { client } = await leadsService.convertToClient(lead.id);
-    notify(`Converted ${lead.companyName} into Client ${client.id}!`);
-    setDetailLead(null);
-    loadLeads();
+    try {
+      const { client } = await leadsService.convertToClient(lead.id);
+      notify(`Converted ${lead.companyName} into Client ${client.code || client.id}!`);
+      setDetailLead(null);
+      loadLeads();
+    } catch (err) {
+      notify(err.message || 'Unable to convert lead.', 'error');
+    }
   };
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
-    await leadsService.remove(deleteTarget.id);
-    notify(`Removed lead ${deleteTarget.companyName}.`, 'info');
-    if (detailLead?.id === deleteTarget.id) setDetailLead(null);
-    setDeleteTarget(null);
-    loadLeads();
+    try {
+      await leadsService.remove(deleteTarget.id);
+      notify(`Removed lead ${deleteTarget.companyName}.`, 'info');
+      if (detailLead?.id === deleteTarget.id) setDetailLead(null);
+      setDeleteTarget(null);
+      loadLeads();
+    } catch (err) {
+      notify(err.message || 'Unable to delete lead.', 'error');
+    }
   };
 
   const columns = [
@@ -140,7 +171,7 @@ export function LeadsPage() {
       key: 'id',
       label: 'ID',
       sortable: true,
-      render: (r) => <span className="font-mono text-xs text-[#A3FF12]">{r.id}</span>,
+      render: (r) => <span className="font-mono text-xs text-[#A3FF12]">{r.code || r.id}</span>,
     },
     {
       key: 'companyName',

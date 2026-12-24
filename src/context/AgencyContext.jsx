@@ -1,56 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { authService } from '../services/auth.service.js';
 import { settingsService } from '../services/settings.service.js';
 
 const AgencyContext = createContext(null);
 
-const INITIAL_NOTIFICATIONS = [
-  {
-    id: 'NTF-1',
-    title: 'Invoice UNF-2026-006 Overdue',
-    detail: 'FinEdge Advisory LLP milestone invoice is past due date (06 Dec).',
-    time: '2h ago',
-    unread: true,
-    path: '/invoices',
-  },
-  {
-    id: 'NTF-2',
-    title: 'New Client Message',
-    detail: 'Priya Nair replied on Kochi Spice Guild Staging Sign-off.',
-    time: '5h ago',
-    unread: true,
-    path: '/communication',
-  },
-  {
-    id: 'NTF-3',
-    title: 'Upcoming Project Deadline',
-    detail: 'Kochi Spice Guild Redesign launch scheduled for 26 Dec.',
-    time: '1d ago',
-    unread: false,
-    path: '/calendar',
-  },
-];
-
 export function AgencyProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const [settings, setSettings] = useState(null);
   const [users, setUsers] = useState([]);
-  const [activeRole, setActiveRole] = useState('Admin');
-  const [activePortalClientId, setActivePortalClientId] = useState('CL-101');
+  const [activePortalClientId, setActivePortalClientId] = useState('');
   const [dataVersion, setDataVersion] = useState(0);
   const [toasts, setToasts] = useState([]);
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
-
-  const loadBootstrap = useCallback(async () => {
-    const [loadedSettings, loadedUsers] = await Promise.all([
-      settingsService.getSettings(),
-      settingsService.listUsers(),
-    ]);
-    setSettings(loadedSettings);
-    setUsers(loadedUsers);
-  }, []);
-
-  useEffect(() => {
-    loadBootstrap();
-  }, [loadBootstrap, dataVersion]);
+  const [notifications, setNotifications] = useState([]);
 
   const notify = useCallback((message, type = 'success') => {
     const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -64,7 +26,87 @@ export function AgencyProvider({ children }) {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
-  const markAllNotificationsRead = useCallback(() => {
+  const loadSession = useCallback(async () => {
+    try {
+      const currentUser = await authService.getMe();
+      setUser(currentUser);
+      if (currentUser.clientId) {
+        setActivePortalClientId(currentUser.clientId);
+      }
+    } catch {
+      setUser(null);
+    } finally {
+      setAuthChecked(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadSession();
+  }, [loadSession]);
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setUser(null);
+      setSettings(null);
+      setUsers([]);
+      setNotifications([]);
+      notify('Session expired. Please sign in again.', 'info');
+    };
+    window.addEventListener('unifynect:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('unifynect:unauthorized', handleUnauthorized);
+  }, [notify]);
+
+  const loadWorkspaceMeta = useCallback(async () => {
+    if (!user) return;
+    try {
+      const [loadedSettings, loadedNotifications] = await Promise.all([
+        settingsService.getSettings(),
+        settingsService.listNotifications(),
+      ]);
+      setSettings(loadedSettings);
+      setNotifications(loadedNotifications);
+
+      if (user.role === 'Admin') {
+        const allUsers = await settingsService.listUsers();
+        setUsers(allUsers);
+      } else if (user.role !== 'Client') {
+        const team = await settingsService.listTeamDirectory();
+        setUsers(team);
+      }
+    } catch {
+      // Non-fatal metadata load
+    }
+  }, [user]);
+
+  useEffect(() => {
+    loadWorkspaceMeta();
+  }, [loadWorkspaceMeta, dataVersion]);
+
+  const login = useCallback(
+    async (credentials) => {
+      const loggedIn = await authService.login(credentials);
+      setUser(loggedIn);
+      if (loggedIn.clientId) {
+        setActivePortalClientId(loggedIn.clientId);
+      }
+      setDataVersion((v) => v + 1);
+      notify(`Welcome back, ${loggedIn.name}.`);
+      return loggedIn;
+    },
+    [notify]
+  );
+
+  const logout = useCallback(async () => {
+    await authService.logout().catch(() => {});
+    setUser(null);
+    setSettings(null);
+    setUsers([]);
+    setNotifications([]);
+    notify('Signed out cleanly.', 'info');
+  }, [notify]);
+
+  const markAllNotificationsRead = useCallback(async () => {
+    await settingsService.markNotificationsRead();
     setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
   }, []);
 
@@ -72,39 +114,30 @@ export function AgencyProvider({ children }) {
     setDataVersion((v) => v + 1);
   }, []);
 
-  const resetAllDemoData = useCallback(async () => {
-    await settingsService.resetDemoData();
-    setActiveRole('Admin');
-    setActivePortalClientId('CL-101');
-    setNotifications(INITIAL_NOTIFICATIONS);
+  const refreshUser = useCallback(async () => {
+    const fresh = await authService.getMe();
+    setUser(fresh);
     setDataVersion((v) => v + 1);
-    notify('All demo records restored to initial Unifynect seed state.');
-  }, [notify]);
+  }, []);
 
-  const activeUser =
-    users.find((u) => u.role === activeRole) ||
-    users.find((u) => u.id === settings?.activeProfileUserId) ||
-    users[0] || {
-      id: 'USR-01',
-      name: 'Farid Shaikh',
-      email: 'farid@unifynect.in',
-      role: activeRole,
-      avatarInitials: 'FS',
-    };
+  const activeRole = user?.role || null;
 
   return (
     <AgencyContext.Provider
       value={{
+        user,
+        authChecked,
+        login,
+        logout,
+        refreshUser,
         settings,
         users,
         activeRole,
-        setActiveRole,
-        activeUser,
+        activeUser: user,
         activePortalClientId,
         setActivePortalClientId,
         dataVersion,
         bumpDataVersion,
-        resetAllDemoData,
         toasts,
         notify,
         dismissToast,

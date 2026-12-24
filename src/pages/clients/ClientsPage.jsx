@@ -103,24 +103,32 @@ export function ClientsPage() {
       return;
     }
 
-    if (editingClient) {
-      await clientsService.update(editingClient.id, form);
-      notify(`Updated client ${form.companyName}.`);
-    } else {
-      await clientsService.create(form);
-      notify(`Added client ${form.companyName}.`);
+    try {
+      if (editingClient) {
+        await clientsService.update(editingClient.id, form);
+        notify(`Updated client ${form.companyName}.`);
+      } else {
+        await clientsService.create(form);
+        notify(`Added client ${form.companyName}.`);
+      }
+      setFormModalOpen(false);
+      loadData();
+    } catch (err) {
+      notify(err.message || 'Unable to save client.', 'error');
     }
-    setFormModalOpen(false);
-    loadData();
   };
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
-    await clientsService.remove(deleteTarget.id);
-    notify(`Deleted client ${deleteTarget.companyName}.`, 'info');
-    if (detailClient?.id === deleteTarget.id) setDetailClient(null);
-    setDeleteTarget(null);
-    loadData();
+    try {
+      await clientsService.remove(deleteTarget.id);
+      notify(`Deleted client ${deleteTarget.companyName}.`, 'info');
+      if (detailClient?.id === deleteTarget.id) setDetailClient(null);
+      setDeleteTarget(null);
+      loadData();
+    } catch (err) {
+      notify(err.message || 'Unable to delete client.', 'error');
+    }
   };
 
   const clientProjects = useMemo(() => {
@@ -133,7 +141,7 @@ export function ClientsPage() {
       key: 'id',
       label: 'ID',
       sortable: true,
-      render: (row) => <span className="font-mono text-xs text-[#A3FF12]">{row.id}</span>,
+      render: (row) => <span className="font-mono text-xs text-[#A3FF12]">{row.code || row.id}</span>,
     },
     {
       key: 'companyName',
@@ -160,13 +168,13 @@ export function ClientsPage() {
       key: 'location',
       label: 'Location',
       sortable: true,
-      render: (row) => <span className="text-xs text-[#9CA3AF]">{row.location}</span>,
+      render: (row) => <span className="text-xs text-[#9CA3AF] block max-w-[140px] truncate">{row.location}</span>,
     },
     {
       key: 'businessCategory',
       label: 'Category',
       sortable: true,
-      render: (row) => <span className="text-xs text-white/90">{row.businessCategory}</span>,
+      render: (row) => <span className="text-xs text-white/90 block max-w-[130px] truncate">{row.businessCategory}</span>,
     },
     {
       key: 'status',

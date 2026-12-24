@@ -121,30 +121,54 @@ export function PortfolioPage() {
       isDemoShowcase: true,
     };
 
-    if (editing) {
-      await portfolioService.update(editing.id, payload);
-      notify(`Updated demo showcase "${payload.title}".`);
-    } else {
-      await portfolioService.create(payload);
-      notify(`Added demo showcase "${payload.title}".`);
+    try {
+      if (editing) {
+        await portfolioService.update(editing.id, payload);
+        notify(`Updated demo showcase "${payload.title}".`);
+      } else {
+        await portfolioService.create(payload);
+        notify(`Added demo showcase "${payload.title}".`);
+      }
+      setFormOpen(false);
+      loadData();
+    } catch (err) {
+      notify(err.message || 'Unable to save showcase.', 'error');
     }
-    setFormOpen(false);
-    loadData();
   };
 
   const togglePublished = async (item) => {
-    await portfolioService.update(item.id, { published: !item.published });
-    notify(`${item.title} marked as ${!item.published ? 'Published (Demo)' : 'Draft'}.`);
-    loadData();
+    try {
+      await portfolioService.update(item.id, {
+        title: item.title,
+        category: item.category,
+        description: item.description,
+        coverTheme: item.coverTheme || 'lime',
+        coverImageUrl: item.coverImageUrl || null,
+        techStack: item.techStack || [],
+        completionDate: item.completionDate,
+        projectUrl: item.projectUrl || '',
+        featured: Boolean(item.featured),
+        published: !item.published,
+        isDemoShowcase: true,
+      });
+      notify(`${item.title} marked as ${!item.published ? 'Published (Demo)' : 'Draft'}.`);
+      loadData();
+    } catch (err) {
+      notify(err.message || 'Unable to update showcase status.', 'error');
+    }
   };
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
-    await portfolioService.remove(deleteTarget.id);
-    notify(`Removed showcase ${deleteTarget.id}.`, 'info');
-    if (previewItem?.id === deleteTarget.id) setPreviewItem(null);
-    setDeleteTarget(null);
-    loadData();
+    try {
+      await portfolioService.remove(deleteTarget.id);
+      notify(`Removed showcase ${deleteTarget.code || deleteTarget.id}.`, 'info');
+      if (previewItem?.id === deleteTarget.id) setPreviewItem(null);
+      setDeleteTarget(null);
+      loadData();
+    } catch (err) {
+      notify(err.message || 'Unable to delete showcase.', 'error');
+    }
   };
 
   return (

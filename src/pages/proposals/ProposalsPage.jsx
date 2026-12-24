@@ -29,7 +29,7 @@ const EMPTY_PROPOSAL = {
   timeline: '8 Weeks',
   terms: '40% advance, 30% staging sign-off, 30% production launch.',
   status: 'Draft',
-  createdAt: new Date().toISOString().slice(0, 10),
+  createdAtDate: new Date().toISOString().slice(0, 10),
 };
 
 export function ProposalsPage() {
@@ -94,7 +94,7 @@ export function ProposalsPage() {
     setForm({
       ...EMPTY_PROPOSAL,
       clientId: clients[0]?.id || '',
-      createdAt: new Date().toISOString().slice(0, 10),
+      createdAtDate: new Date().toISOString().slice(0, 10),
     });
     setErrors({});
     setFormOpen(true);
@@ -152,7 +152,7 @@ export function ProposalsPage() {
       timeline: form.timeline,
       terms: form.terms,
       status: form.status,
-      createdAt: form.createdAt,
+      createdAtDate: form.createdAtDate || new Date().toISOString().slice(0, 10),
     };
 
     if (editing) {
@@ -167,9 +167,24 @@ export function ProposalsPage() {
   };
 
   const simulateStatus = async (proposalId, status) => {
-    const updated = await proposalsService.update(proposalId, { status });
+    const existing = proposals.find((p) => p.id === proposalId);
+    if (!existing) return;
+    const updated = await proposalsService.update(proposalId, {
+      title: existing.title,
+      clientId: existing.clientId || null,
+      leadId: existing.leadId || null,
+      projectId: existing.projectId || null,
+      servicesIncluded: existing.servicesIncluded,
+      scope: existing.scope,
+      deliverables: existing.deliverables,
+      estimatedBudget: existing.estimatedBudget,
+      timeline: existing.timeline,
+      terms: existing.terms,
+      status,
+      createdAtDate: existing.createdAtDate,
+    });
     setPreviewProposal(updated);
-    notify(`Simulated proposal status: ${status}`);
+    notify(`Proposal status updated: ${status}`);
     loadData();
   };
 
@@ -514,7 +529,7 @@ export function ProposalsPage() {
               <div className="text-right">
                 <div className="font-mono text-xs text-[#A3FF12]">{previewProposal.id}</div>
                 <div className="text-xs text-[#9CA3AF] mt-1">
-                  Created {formatDate(previewProposal.createdAt)}
+                  Created {formatDate(previewProposal.createdAtDate || previewProposal.createdAt)}
                 </div>
                 <div className="mt-1.5">
                   <StatusBadge value={previewProposal.status} />

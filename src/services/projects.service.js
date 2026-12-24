@@ -1,35 +1,10 @@
-import { createEntityService } from '../data/seed/mockStore.js';
-
-const baseService = createEntityService('projects', 'PRJ');
+import { apiClient } from './api/apiClient.js';
 
 export const projectsService = {
-  ...baseService,
-
-  async create(payload) {
-    const created = await baseService.create({
-      ...payload,
-      activityHistory: payload.activityHistory || [
-        {
-          id: `ACT-${Date.now()}`,
-          date: new Date().toISOString().slice(0, 10),
-          text: 'Project initialized in Unifynect workspace.',
-        },
-      ],
-    });
-    return created;
-  },
-
-  async addActivity(projectId, text) {
-    const project = await baseService.getById(projectId);
-    if (!project) return null;
-    const nextHistory = [
-      {
-        id: `ACT-${Date.now()}`,
-        date: new Date().toISOString().slice(0, 10),
-        text,
-      },
-      ...(project.activityHistory || []),
-    ];
-    return baseService.update(projectId, { activityHistory: nextHistory });
-  },
+  list: () => apiClient.get('/projects'),
+  getById: (id) => apiClient.get(`/projects/${id}`),
+  create: (payload) => apiClient.post('/projects', payload),
+  update: (id, payload) => apiClient.put(`/projects/${id}`, payload),
+  remove: (id) => apiClient.delete(`/projects/${id}`),
+  addActivity: (projectId, text) => apiClient.post(`/projects/${projectId}/activity`, { text }),
 };

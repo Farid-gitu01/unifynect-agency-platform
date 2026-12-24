@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ResponsiveContainer,
@@ -23,15 +23,9 @@ import {
   CalendarClock,
   Activity,
 } from 'lucide-react';
-import { clientsService } from '../../services/clients.service.js';
-import { leadsService } from '../../services/leads.service.js';
-import { projectsService } from '../../services/projects.service.js';
-import { tasksService } from '../../services/tasks.service.js';
-import { invoicesService } from '../../services/invoices.service.js';
-import { paymentsService } from '../../services/payments.service.js';
-import { calendarService } from '../../services/calendar.service.js';
+import { dashboardService } from '../../services/dashboard.service.js';
 import { useAgency } from '../../context/AgencyContext.jsx';
-import { computeInvoiceTotals, formatDate, formatINR } from '../../utils/formatters.js';
+import { formatDate, formatINR } from '../../utils/formatters.js';
 import { PageHeader } from '../../components/ui/PageHeader.jsx';
 import { StatCard } from '../../components/ui/StatCard.jsx';
 import { StatusBadge } from '../../components/ui/StatusBadge.jsx';
@@ -39,151 +33,30 @@ import { StatusBadge } from '../../components/ui/StatusBadge.jsx';
 const PIE_COLORS = ['#A3FF12', '#72D92A', '#38BDF8', '#F59E0B', '#A78BFA', '#F43F5E'];
 
 export function DashboardPage() {
-  const { dataVersion } = useAgency();
+  const { dataVersion, notify } = useAgency();
   const [loading, setLoading] = useState(true);
-  const [snapshot, setSnapshot] = useState({
-    clients: [],
-    leads: [],
-    projects: [],
-    tasks: [],
-    invoices: [],
-    payments: [],
-    events: [],
-  });
+  const [data, setData] = useState(null);
 
   useEffect(() => {
     let active = true;
     async function load() {
       setLoading(true);
-      const [clients, leads, projects, tasks, invoices, payments, events] = await Promise.all([
-        clientsService.list(),
-        leadsService.list(),
-        projectsService.list(),
-        tasksService.list(),
-        invoicesService.list(),
-        paymentsService.list(),
-        calendarService.list(),
-      ]);
-      if (active) {
-        setSnapshot({ clients, leads, projects, tasks, invoices, payments, events });
-        setLoading(false);
+      try {
+        const summary = await dashboardService.getSummary();
+        if (active) setData(summary);
+      } catch (err) {
+        if (active) notify(err.message || 'Failed to load dashboard metrics.', 'error');
+      } finally {
+        if (active) setLoading(false);
       }
     }
     load();
     return () => {
       active = false;
     };
-  }, [dataVersion]);
+  }, [dataVersion, notify]);
 
-  const metrics = useMemo(() => {
-    const { clients, leads, projects, tasks, invoices, payments } = snapshot;
-    const activeClients = clients.filter((c) => c.status === 'Active').length;
-    const activeProjects = projects.filter((p) =>
-      ['Planning', 'In Progress', 'Review', 'On Hold'].includes(p.status)
-    ).length;
-    const completedProjects = projects.filter((p) => p.status === 'Completed').length;
-    const pendingTasks = tasks.filter((t) => t.status !== 'Completed').length;
-
-    const validInvoices = invoices.filter((inv) => inv.status !== 'Cancelled');
-    const totalInvoiced = validInvoices.reduce((sum, inv) => {
-      const { total } = computeInvoiceTotals(inv.lineItems, inv.discount, inv.taxRate);
-      return sum + total;
-    }, 0);
-
-    const totalCollected = payments
-      .filter((pay) => pay.status === 'Paid (demo)')
-      .reduce((sum, pay) => sum + (Number(pay.amount) || 0), 0);
-
-    const pendingPayment = Math.max(0, totalInvoiced - totalCollected);
-
-    return {
-      totalClients: clients.length,
-      activeClients,
-      totalLeads: leads.length,
-      activeProjects,
-      completedProjects,
-      pendingTasks,
-      totalInvoiced,
-      pendingPayment,
-    };
-  }, [snapshot]);
-
-  const monthlyRevenueData = useMemo(() => {
-    const buckets = new Map();
-    const monthLabels = ['Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    monthLabels.forEach((m) => buckets.set(m, { month: m, invoiced: 0, collected: 0 }));
-
-    snapshot.invoices.forEach((inv) => {
-      if (inv.status === 'Cancelled' || !inv.issueDate) return;
-      const monthName = new Date(inv.issueDate).toLocaleString('en-US', { month: 'short' });
-      const { total } = computeInvoiceTotals(inv.lineItems, inv.discount, inv.taxRate);
-      if (!buckets.has(monthName)) buckets.set(monthName, { month: monthName, invoiced: 0, collected: 0 });
-      buckets.get(monthName).invoiced += total;
-    });
-
-    snapshot.payments.forEach((pay) => {
-      if (pay.status !== 'Paid (demo)' || !pay.paymentDate) return;
-      const monthName = new Date(pay.paymentDate).toLocaleString('en-US', { month: 'short' });
-      if (!buckets.has(monthName)) buckets.set(monthName, { month: monthName, invoiced: 0, collected: 0 });
-      buckets.get(monthName).collected += Number(pay.amount) || 0;
-    });
-
-    return Array.from(buckets.values());
-  }, [snapshot.invoices, snapshot.payments]);
-
-  const projectStatusData = useMemo(() => {
-    const counts = {};
-    snapshot.projects.forEach((p) => {
-      counts[p.status] = (counts[p.status] || 0) + 1;
-    });
-    return Object.entries(counts).map(([name, value]) => ({ name, value }));
-  }, [snapshot.projects]);
-
-  const recentActivities = useMemo(() => {
-    const list = [];
-    snapshot.projects.forEach((p) => {
-      (p.activityHistory || []).forEach((act) => {
-        list.push({
-          id: `${p.id}-${act.id}`,
-          date: act.date,
-          projectName: p.name,
-          text: act.text,
-        });
-      });
-    });
-    return list.sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 6);
-  }, [snapshot.projects]);
-
-  const upcomingDeadlines = useMemo(() => {
-    const taskDeadlines = snapshot.tasks
-      .filter((t) => t.status !== 'Completed')
-      .map((t) => ({
-        id: t.id,
-        title: t.title,
-        date: t.dueDate,
-        kind: 'Task',
-        status: t.priority,
-      }));
-    const eventDeadlines = snapshot.events
-      .filter((e) => e.type === 'Project Deadline' || e.type === 'Client Meeting')
-      .map((e) => ({
-        id: e.id,
-        title: e.title,
-        date: e.date,
-        kind: e.type,
-        status: e.type,
-      }));
-    return [...taskDeadlines, ...eventDeadlines]
-      .sort((a, b) => String(a.date).localeCompare(String(b.date)))
-      .slice(0, 6);
-  }, [snapshot.tasks, snapshot.events]);
-
-  const clientMap = useMemo(
-    () => Object.fromEntries(snapshot.clients.map((c) => [c.id, c])),
-    [snapshot.clients]
-  );
-
-  if (loading) {
+  if (loading || !data) {
     return (
       <div className="space-y-6">
         <div className="h-9 w-64 rounded-lg bg-[#151A17] animate-pulse" />
@@ -196,12 +69,22 @@ export function DashboardPage() {
     );
   }
 
+  const {
+    metrics,
+    monthlyRevenue,
+    projectStatusDistribution,
+    recentActivities,
+    upcomingDeadlines,
+    recentProjects,
+    recentClients,
+  } = data;
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Agency Dashboard"
-        badge="LIVE DEMO DATA"
-        subtitle="Centralized operational overview derived from Unifynect clients, projects, tasks, and billing records."
+        badge="MONGODB LIVE"
+        subtitle="Centralized operational overview derived from Unifynect MongoDB records."
         actions={
           <Link
             to="/projects"
@@ -213,7 +96,6 @@ export function DashboardPage() {
         }
       />
 
-      {/* KPI Grid (8 metrics derived from shared mock data) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard
           label="Total Clients"
@@ -254,39 +136,36 @@ export function DashboardPage() {
           icon={CheckSquare}
         />
         <StatCard
-          label="Total Invoiced (Demo)"
+          label="Total Invoiced"
           value={formatINR(metrics.totalInvoiced)}
-          hint="Incl. 18% GST demo calculations"
+          hint="Server-calculated incl. GST"
           icon={IndianRupee}
           accent
         />
         <StatCard
-          label="Pending Payments (Demo)"
+          label="Pending Payments"
           value={formatINR(metrics.pendingPayment)}
-          hint="Outstanding demo receivables"
+          hint="Outstanding receivables"
           icon={Clock}
         />
       </div>
 
-      {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-8 rounded-xl bg-[#151A17] border border-white/[0.08] p-5">
           <div className="flex items-center justify-between gap-4 mb-4">
             <div>
               <h2 className="font-display text-base font-bold text-white">
-                Monthly Revenue Demonstration
+                Monthly Revenue Overview
               </h2>
-              <p className="text-xs text-[#9CA3AF]">
-                Invoiced vs collected sample amounts (INR)
-              </p>
+              <p className="text-xs text-[#9CA3AF]">Invoiced vs collected amounts (INR)</p>
             </div>
             <span className="text-[11px] font-mono text-[#A3FF12] bg-[#A3FF12]/10 border border-[#A3FF12]/25 px-2.5 py-0.5 rounded-full">
-              DEMO METRICS
+              DB METRICS
             </span>
           </div>
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={monthlyRevenueData} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
+              <AreaChart data={monthlyRevenue} margin={{ top: 10, right: 12, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="revInvoiced" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor="#A3FF12" stopOpacity={0.35} />
@@ -341,13 +220,13 @@ export function DashboardPage() {
         <div className="lg:col-span-4 rounded-xl bg-[#151A17] border border-white/[0.08] p-5 flex flex-col">
           <h2 className="font-display text-base font-bold text-white">Project Status Distribution</h2>
           <p className="text-xs text-[#9CA3AF] mb-2">
-            Breakdown across {snapshot.projects.length} total projects
+            Breakdown across {metrics.activeProjects + metrics.completedProjects} active/completed projects
           </p>
           <div className="h-56 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={projectStatusData}
+                  data={projectStatusDistribution}
                   dataKey="value"
                   nameKey="name"
                   cx="50%"
@@ -356,7 +235,7 @@ export function DashboardPage() {
                   outerRadius={78}
                   paddingAngle={3}
                 >
-                  {projectStatusData.map((entry, idx) => (
+                  {projectStatusDistribution.map((entry, idx) => (
                     <Cell key={entry.name} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
                   ))}
                 </Pie>
@@ -373,7 +252,7 @@ export function DashboardPage() {
             </ResponsiveContainer>
           </div>
           <div className="grid grid-cols-2 gap-2 mt-auto pt-2 border-t border-white/[0.06]">
-            {projectStatusData.map((item, idx) => (
+            {projectStatusDistribution.map((item, idx) => (
               <div key={item.name} className="flex items-center justify-between text-xs">
                 <span className="flex items-center gap-1.5 text-[#9CA3AF] truncate">
                   <span
@@ -389,7 +268,6 @@ export function DashboardPage() {
         </div>
       </div>
 
-      {/* Activity & Upcoming Deadlines */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="rounded-xl bg-[#151A17] border border-white/[0.08] p-5">
           <div className="flex items-center justify-between mb-4">
@@ -402,20 +280,24 @@ export function DashboardPage() {
             </Link>
           </div>
           <div className="space-y-3">
-            {recentActivities.map((act) => (
-              <div
-                key={act.id}
-                className="p-3 rounded-lg bg-[#080B0A] border border-white/[0.06] flex items-start justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-white truncate">{act.projectName}</div>
-                  <p className="text-xs text-[#9CA3AF] mt-0.5">{act.text}</p>
+            {recentActivities.length === 0 ? (
+              <div className="text-xs text-[#9CA3AF]">No recent project activities.</div>
+            ) : (
+              recentActivities.map((act) => (
+                <div
+                  key={act.id}
+                  className="p-3 rounded-lg bg-[#080B0A] border border-white/[0.06] flex items-start justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-white truncate">{act.projectName}</div>
+                    <p className="text-xs text-[#9CA3AF] mt-0.5">{act.text}</p>
+                  </div>
+                  <span className="text-[11px] font-mono text-[#9CA3AF] shrink-0">
+                    {formatDate(act.date)}
+                  </span>
                 </div>
-                <span className="text-[11px] font-mono text-[#9CA3AF] shrink-0">
-                  {formatDate(act.date)}
-                </span>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 
@@ -430,25 +312,28 @@ export function DashboardPage() {
             </Link>
           </div>
           <div className="space-y-3">
-            {upcomingDeadlines.map((item) => (
-              <div
-                key={item.id}
-                className="p-3 rounded-lg bg-[#080B0A] border border-white/[0.06] flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-white truncate">{item.title}</div>
-                  <div className="text-[11px] text-[#9CA3AF] mt-0.5">
-                    {item.kind} &middot; Due {formatDate(item.date)}
+            {upcomingDeadlines.length === 0 ? (
+              <div className="text-xs text-[#9CA3AF]">No upcoming deadlines.</div>
+            ) : (
+              upcomingDeadlines.map((item) => (
+                <div
+                  key={item.id}
+                  className="p-3 rounded-lg bg-[#080B0A] border border-white/[0.06] flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-white truncate">{item.title}</div>
+                    <div className="text-[11px] text-[#9CA3AF] mt-0.5">
+                      {item.kind} &middot; Due {formatDate(item.date)}
+                    </div>
                   </div>
+                  <StatusBadge value={item.status} />
                 </div>
-                <StatusBadge value={item.status} />
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </div>
 
-      {/* Recent Projects & Recent Clients */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="rounded-xl bg-[#151A17] border border-white/[0.08] p-5">
           <div className="flex items-center justify-between mb-4">
@@ -458,7 +343,7 @@ export function DashboardPage() {
             </Link>
           </div>
           <div className="space-y-3">
-            {snapshot.projects.slice(0, 4).map((proj) => (
+            {recentProjects.map((proj) => (
               <div
                 key={proj.id}
                 className="p-3.5 rounded-lg bg-[#080B0A] border border-white/[0.06] space-y-2"
@@ -467,8 +352,7 @@ export function DashboardPage() {
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-white truncate">{proj.name}</div>
                     <div className="text-xs text-[#9CA3AF]">
-                      {clientMap[proj.clientId]?.companyName || proj.clientId} &middot;{' '}
-                      {formatINR(proj.budget)}
+                      {proj.clientName || proj.code} &middot; {formatINR(proj.budget)}
                     </div>
                   </div>
                   <StatusBadge value={proj.status} />
@@ -492,15 +376,13 @@ export function DashboardPage() {
             </Link>
           </div>
           <div className="space-y-3">
-            {snapshot.clients.slice(0, 4).map((client) => (
+            {recentClients.map((client) => (
               <div
                 key={client.id}
                 className="p-3.5 rounded-lg bg-[#080B0A] border border-white/[0.06] flex items-center justify-between gap-3"
               >
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-white truncate">
-                    {client.companyName}
-                  </div>
+                  <div className="text-sm font-semibold text-white truncate">{client.companyName}</div>
                   <div className="text-xs text-[#9CA3AF] truncate">
                     {client.fullName} &middot; {client.location}
                   </div>

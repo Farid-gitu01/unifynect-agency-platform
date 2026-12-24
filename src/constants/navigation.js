@@ -21,7 +21,7 @@ export const NAV_GROUPS = [
   {
     group: 'Overview',
     items: [
-      { label: 'Dashboard', path: '/', icon: LayoutDashboard, roles: ['Admin', 'Manager', 'Developer'] },
+      { label: 'Dashboard', path: '/', icon: LayoutDashboard, roles: ['Admin', 'Manager', 'Developer', 'Staff'] },
     ],
   },
   {
@@ -29,8 +29,8 @@ export const NAV_GROUPS = [
     items: [
       { label: 'Clients', path: '/clients', icon: Users, roles: ['Admin', 'Manager'] },
       { label: 'Leads', path: '/leads', icon: Target, roles: ['Admin', 'Manager'] },
-      { label: 'Projects', path: '/projects', icon: FolderKanban, roles: ['Admin', 'Manager', 'Developer'] },
-      { label: 'Tasks', path: '/tasks', icon: CheckSquare, roles: ['Admin', 'Manager', 'Developer'] },
+      { label: 'Projects', path: '/projects', icon: FolderKanban, roles: ['Admin', 'Manager', 'Developer', 'Staff'] },
+      { label: 'Tasks', path: '/tasks', icon: CheckSquare, roles: ['Admin', 'Manager', 'Developer', 'Staff'] },
     ],
   },
   {
@@ -41,16 +41,16 @@ export const NAV_GROUPS = [
       { label: 'Contracts', path: '/contracts', icon: FileSignature, roles: ['Admin', 'Manager'] },
       { label: 'Invoices', path: '/invoices', icon: Receipt, roles: ['Admin', 'Manager'] },
       { label: 'Payments', path: '/payments', icon: CreditCard, roles: ['Admin', 'Manager'] },
-      { label: 'Files', path: '/files', icon: FolderOpen, roles: ['Admin', 'Manager', 'Developer'] },
-      { label: 'Communication', path: '/communication', icon: MessageSquare, roles: ['Admin', 'Manager', 'Developer'] },
-      { label: 'Calendar', path: '/calendar', icon: CalendarDays, roles: ['Admin', 'Manager', 'Developer'] },
+      { label: 'Files', path: '/files', icon: FolderOpen, roles: ['Admin', 'Manager', 'Developer', 'Staff'] },
+      { label: 'Communication', path: '/communication', icon: MessageSquare, roles: ['Admin', 'Manager', 'Developer', 'Staff'] },
+      { label: 'Calendar', path: '/calendar', icon: CalendarDays, roles: ['Admin', 'Manager', 'Developer', 'Staff'] },
     ],
   },
   {
     group: 'Agency Growth',
     items: [
       { label: 'Expenses', path: '/expenses', icon: Wallet, roles: ['Admin'] },
-      { label: 'Portfolio', path: '/portfolio', icon: Briefcase, roles: ['Admin', 'Manager', 'Developer'] },
+      { label: 'Portfolio', path: '/portfolio', icon: Briefcase, roles: ['Admin', 'Manager', 'Developer', 'Staff'] },
     ],
   },
   {

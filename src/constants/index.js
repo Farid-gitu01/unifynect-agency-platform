@@ -111,28 +111,33 @@ export const PORTFOLIO_CATEGORIES = [
   'Agency Website',
 ];
 
-export const DEMO_ROLES = ['Admin', 'Manager', 'Developer', 'Client'];
+export const DEMO_ROLES = ['Admin', 'Manager', 'Developer', 'Staff', 'Client'];
 
 export const ROLE_PERMISSIONS = {
   Admin: [
     'Full access to all 16 agency modules',
-    'Manage team roles, agency settings & demo data reset',
+    'Manage team roles, agency settings & user accounts',
     'Create/delete clients, contracts, invoices & expenses',
-    'Access Client Portal switcher for support',
+    'Access Client Portal view for support',
   ],
   Manager: [
     'Manage clients, leads, proposals, projects & tasks',
     'Track invoices, payments, calendar & communication',
-    'Cannot delete system users or alter billing tax defaults',
+    'Cannot access agency expenses or user/role administration',
   ],
   Developer: [
     'View assigned projects, tasks, files & calendar deadlines',
-    'Update task statuses and upload design/dev deliverables',
-    'No access to agency expenses, contracts, or role settings',
+    'Update task statuses and upload deliverables',
+    'No access to agency expenses, billing, or role settings',
+  ],
+  Staff: [
+    'View assigned projects, tasks, files & calendar deadlines',
+    'Update task statuses and collaborate in project threads',
+    'No access to agency expenses, billing, or role settings',
   ],
   Client: [
-    'Restricted to the Client Portal simulation only',
-    'View only projects, tasks, files, proposals & invoices assigned to selected client',
+    'Restricted to the Client Portal only',
+    'Backend enforces strict access to own client records',
   ],
 };
 
