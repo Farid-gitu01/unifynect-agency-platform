@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pencil, Plus, Shield, Trash2, UserCog } from 'lucide-react';
+import { Activity, Pencil, Plus, RefreshCw, Shield, Trash2, UserCog } from 'lucide-react';
 import { settingsService } from '../../services/settings.service.js';
 import { clientsService } from '../../services/clients.service.js';
 import { DEMO_ROLES, ROLE_PERMISSIONS } from '../../constants/index.js';
@@ -48,6 +48,27 @@ export function SettingsPage() {
   });
   const [userErrors, setUserErrors] = useState({});
   const [deleteUserTarget, setDeleteUserTarget] = useState(null);
+  const [jobsState, setJobsState] = useState({ loading: false, error: '', data: null });
+
+  const loadJobs = async () => {
+    setJobsState((prev) => ({ ...prev, loading: true, error: '' }));
+    try {
+      const data = await settingsService.listJobs();
+      setJobsState({ loading: false, error: '', data });
+    } catch (err) {
+      setJobsState({
+        loading: false,
+        error: err.message || 'Unable to load background job status.',
+        data: null,
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (tab === 'jobs' && activeRole === 'Admin') {
+      loadJobs();
+    }
+  }, [tab, activeRole]);
 
   useEffect(() => {
     if (settings) setAgencyForm(settings);
@@ -194,6 +215,7 @@ export function SettingsPage() {
           { id: 'general', label: 'General Settings' },
           { id: 'profile', label: 'Profile Settings' },
           { id: 'roles', label: 'User & Role Management' },
+          ...(activeRole === 'Admin' ? [{ id: 'jobs', label: 'Background Jobs' }] : []),
         ].map((item) => (
           <button
             key={item.id}
@@ -439,6 +461,134 @@ export function SettingsPage() {
               ))}
             </div>
           </div>
+        </div>
+      )}
+
+      {tab === 'jobs' && activeRole === 'Admin' && (
+        <div className="space-y-4">
+          <div className="rounded-xl bg-[#151A17] border border-white/[0.08] p-5 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <Activity className="w-4 h-4 text-[#A3FF12] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-display text-base font-bold text-white">
+                    Background Job Scheduler
+                  </h3>
+                  <StatusBadge
+                    value={jobsState.data?.scheduler?.enabled ? 'Active' : 'Inactive'}
+                    tone={jobsState.data?.scheduler?.enabled ? 'electric' : 'neutral'}
+                  />
+                </div>
+                <p className="text-xs text-[#9CA3AF]">
+                  Read-only Admin monitoring via <span className="font-mono">/api/v1/settings/jobs</span>.
+                  {jobsState.data?.scheduler?.lastRunAt && (
+                    <>
+                      {' '}
+                      Last run:{' '}
+                      <span className="font-mono text-white/80">
+                        {new Date(jobsState.data.scheduler.lastRunAt).toLocaleString()}
+                      </span>
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={loadJobs}
+              disabled={jobsState.loading}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#080B0A] border border-white/15 text-xs text-white hover:border-[#A3FF12]/50 disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${jobsState.loading ? 'animate-spin' : ''}`} />
+              <span>{jobsState.loading ? 'Refreshing...' : 'Refresh Status'}</span>
+            </button>
+          </div>
+
+          {jobsState.error && (
+            <div className="p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200">
+              {jobsState.error}
+            </div>
+          )}
+
+          {jobsState.data && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="rounded-xl bg-[#151A17] border border-white/[0.08] p-4">
+                  <div className="text-[11px] font-mono uppercase text-[#9CA3AF]">Scheduler State</div>
+                  <div className="mt-1 text-lg font-display font-bold text-white uppercase">
+                    {jobsState.data.scheduler?.state || 'unknown'}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-[#151A17] border border-white/[0.08] p-4">
+                  <div className="text-[11px] font-mono uppercase text-[#9CA3AF]">Interval</div>
+                  <div className="mt-1 text-lg font-display font-bold text-white">
+                    {Math.round((jobsState.data.scheduler?.intervalMs || 0) / 3600000 * 10) / 10}h
+                  </div>
+                </div>
+                <div className="rounded-xl bg-[#151A17] border border-white/[0.08] p-4">
+                  <div className="text-[11px] font-mono uppercase text-[#9CA3AF]">Registered Jobs</div>
+                  <div className="mt-1 text-lg font-display font-bold text-white">
+                    {jobsState.data.scheduler?.registeredJobs?.length || 0}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-[#151A17] border border-white/[0.08] overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-white/[0.08]">
+                  <h4 className="font-display text-sm font-bold text-white">
+                    Recent Job Runs ({jobsState.data.recentRuns?.length || 0})
+                  </h4>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-[#080B0A]/60 text-[#9CA3AF] font-mono uppercase text-[10px]">
+                      <tr>
+                        <th className="px-4 py-3">Job</th>
+                        <th className="px-4 py-3">Window</th>
+                        <th className="px-4 py-3">Status</th>
+                        <th className="px-4 py-3">Attempts</th>
+                        <th className="px-4 py-3">Last Error</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/[0.06]">
+                      {(jobsState.data.recentRuns || []).length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-4 py-6 text-center text-[#9CA3AF]">
+                            No job execution records found yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        jobsState.data.recentRuns.map((run) => (
+                          <tr key={run.id} className="hover:bg-white/[0.02]">
+                            <td className="px-4 py-3 font-mono text-white">{run.jobName}</td>
+                            <td className="px-4 py-3 font-mono text-[#9CA3AF]">{run.windowKey}</td>
+                            <td className="px-4 py-3">
+                              <StatusBadge
+                                value={run.status}
+                                tone={
+                                  run.status === 'completed'
+                                    ? 'electric'
+                                    : run.status === 'failed'
+                                      ? 'rose'
+                                      : 'blue'
+                                }
+                              />
+                            </td>
+                            <td className="px-4 py-3 font-mono text-white/80">
+                              {run.attempts}/{run.maxAttempts}
+                            </td>
+                            <td className="px-4 py-3 text-[#9CA3AF] max-w-xs truncate">
+                              {run.lastError || '—'}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       )}
 

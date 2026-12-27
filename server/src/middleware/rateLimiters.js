@@ -27,3 +27,17 @@ export const apiRateLimiter = rateLimit({
     },
   },
 });
+
+export const publicLeadRateLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  limit: 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Too many inquiries submitted from this IP. Please wait 15 minutes and try again.',
+    },
+  },
+});

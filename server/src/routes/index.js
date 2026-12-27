@@ -17,11 +17,13 @@ import calendarRoutes from './calendar.routes.js';
 import expensesRoutes from './expenses.routes.js';
 import portfolioRoutes from './portfolio.routes.js';
 import settingsRoutes from './settings.routes.js';
+import publicRoutes from './public.routes.js';
 
 const router = Router();
 
 router.use('/health', healthRoutes);
 router.use('/auth', authRoutes);
+router.use('/public', publicRoutes);
 router.use('/dashboard', dashboardRoutes);
 router.use('/clients', clientsRoutes);
 router.use('/leads', leadsRoutes);

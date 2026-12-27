@@ -11,4 +11,5 @@ export const settingsService = {
   deleteUser: (id) => apiClient.delete(`/settings/users/${id}`),
   listNotifications: () => apiClient.get('/settings/notifications'),
   markNotificationsRead: () => apiClient.patch('/settings/notifications/read-all', {}),
+  listJobs: () => apiClient.get('/settings/jobs'),
 };
