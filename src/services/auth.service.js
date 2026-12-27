@@ -8,8 +8,9 @@ export const authService = {
   },
 
   async logout() {
+    const res = await apiClient.post('/auth/logout', {});
     setInMemoryCsrfToken('');
-    return apiClient.post('/auth/logout', {});
+    return res;
   },
 
   async getMe() {

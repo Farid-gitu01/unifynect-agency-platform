@@ -2,6 +2,9 @@ import { createContext, useCallback, useContext, useEffect, useState } from 'rea
 import { authService } from '../services/auth.service.js';
 import { settingsService } from '../services/settings.service.js';
 
+const PUBLIC_SITE_URL =
+  import.meta.env.VITE_PUBLIC_SITE_URL || 'https://unifynect.vercel.app/';
+
 const AgencyContext = createContext(null);
 
 export function AgencyProvider({ children }) {
@@ -97,12 +100,21 @@ export function AgencyProvider({ children }) {
   );
 
   const logout = useCallback(async () => {
-    await authService.logout().catch(() => {});
+    try {
+      await authService.logout();
+    } catch (err) {
+      notify(
+        err?.message || 'Unable to sign out right now. Your session may still be active.',
+        'error'
+      );
+      throw err;
+    }
     setUser(null);
     setSettings(null);
     setUsers([]);
     setNotifications([]);
-    notify('Signed out cleanly.', 'info');
+    setActivePortalClientId('');
+    window.location.replace(PUBLIC_SITE_URL);
   }, [notify]);
 
   const markAllNotificationsRead = useCallback(async () => {

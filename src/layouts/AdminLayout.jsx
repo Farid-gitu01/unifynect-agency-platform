@@ -75,8 +75,11 @@ export function AdminLayout() {
 
   const handleLogout = async () => {
     setProfileOpen(false);
-    await logout();
-    navigate('/login', { replace: true });
+    try {
+      await logout();
+    } catch {
+      // Error notification already shown by AgencyContext; keep user on current view
+    }
   };
 
   const renderNavContent = (isMobile = false) => (

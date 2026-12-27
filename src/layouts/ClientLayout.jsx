@@ -8,8 +8,11 @@ export function ClientLayout() {
   const navigate = useNavigate();
 
   const handleLogout = async () => {
-    await logout();
-    navigate('/login', { replace: true });
+    try {
+      await logout();
+    } catch {
+      // Error notification already shown by AgencyContext; keep user on current view
+    }
   };
 
   return (
