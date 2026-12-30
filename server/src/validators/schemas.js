@@ -157,18 +157,67 @@ export const expenseBodySchema = z.object({
   description: z.string().optional().default(''),
 });
 
+function isSafeHttpUrl(val) {
+  if (!val) return true;
+  try {
+    const parsed = new URL(val);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function isSafeGithubUrl(val) {
+  if (!val) return true;
+  try {
+    const parsed = new URL(val);
+    const host = parsed.hostname.toLowerCase();
+    return (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      (host === 'github.com' || host === 'www.github.com')
+    );
+  } catch {
+    return false;
+  }
+}
+
 export const portfolioBodySchema = z.object({
-  title: z.string().trim().min(1, 'Title is required.'),
+  title: z.string().trim().min(1, 'Title is required.').max(140, 'Title must be 140 characters or fewer.'),
   category: z
     .enum(['Business Website', 'E-Commerce Website', 'Portfolio Website', 'Agency Website'])
     .default('Business Website'),
-  description: z.string().trim().min(1, 'Description is required.'),
-  coverTheme: z.string().optional().default('lime'),
-  coverImageUrl: z.string().nullable().optional().default(null),
-  techStack: z.array(z.string()).default([]),
-  completionDate: z.string().optional(),
-  projectUrl: z.string().optional().default(''),
+  description: z
+    .string()
+    .trim()
+    .min(1, 'Description is required.')
+    .max(2000, 'Description must be 2000 characters or fewer.'),
+  coverTheme: z.enum(['lime', 'amber', 'emerald', 'slate', 'teal']).optional().default('lime'),
+  coverImageUrl: z
+    .string()
+    .trim()
+    .max(1000)
+    .nullable()
+    .optional()
+    .default(null)
+    .refine((val) => !val || isSafeHttpUrl(val), 'Thumbnail URL must use http:// or https://.'),
+  techStack: z.array(z.string().trim().min(1).max(40)).max(15).default([]),
+  completionDate: z.string().trim().max(20).optional(),
+  projectUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .default('')
+    .refine((val) => isSafeHttpUrl(val), 'Live project URL must use http:// or https://.'),
+  githubUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .default('')
+    .refine((val) => isSafeGithubUrl(val), 'GitHub URL must be a valid https://github.com/... link.'),
   featured: z.boolean().default(false),
-  published: z.boolean().default(true),
-  isDemoShowcase: z.boolean().default(true),
+  status: z.enum(['Draft', 'Published', 'Archived']).optional(),
+  published: z.boolean().optional(),
+  isDemoShowcase: z.boolean().optional(),
 });
